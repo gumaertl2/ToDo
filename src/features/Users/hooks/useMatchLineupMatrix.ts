@@ -1,3 +1,4 @@
+// [2026-11-30] - BUGFIX: Liga-Kürzel in Klammern am Ende von myTischtennis-Titeln (z. B. " (BKA E)", " (BKB E)") in generateStableEventId vor der Schlüsselbildung entfernt, damit nach dem Live-ICS-Sync alle bestehenden match_lineups (Aufstellungen, Betreuer, Fahrer) wieder zuverlässig gefunden werden.
 // [2026-11-25] - FEATURE: Spielerlisten (Stamm, Kader, Extern, Joker) nach Team-Rangliste statt alphabetisch sortiert.
 // [2026-10-16] - UX-FEATURE: Automatisches Vorziehen des eingeloggten Nutzers an die erste Position (Index 0) in 'displayMembers', damit man auf Mobilgeräten nicht mehr nach rechts scrollen muss.
 // [2026-10-13] - REFACTOR: Umstellung auf Stable Event ID (Natural Key: TeamID + Saison + Titel + Description), um Datenverlust durch wechselnde Verbands-UIDs zu verhindern.
@@ -10,7 +11,7 @@ import { compareHelpersByRank, inferTeamRankingCategory } from '../utils/ranking
 
 export type PlayerCategory = 'STAMM' | 'KADER' | 'EXTERN';
 
-// NEU: Deterministische ID-Generierung, immun gegen Kalender-UID-Wechsel
+// NEU: Deterministische ID-Generierung, immun gegen Kalender-UID-Wechsel & angehängte Liga-Kürzel in Klammern
 export const generateStableEventId = (teamId: string, event: any) => {
   const date = new Date(event.startTime);
   const month = date.getMonth(); // 0 = Jan, 6 = Jul
@@ -27,7 +28,9 @@ export const generateStableEventId = (teamId: string, event: any) => {
        .replace(/^_|_$/g, '');
   };
 
-  const title = normalize(event.title);
+  // Liga-Zusätze in Klammern am Ende (z. B. " (BKA E)", " (BKA MJ19)") vor der Schlüsselbildung abschneiden
+  const cleanRawTitle = (event.title || '').replace(/\s*\([^)]+\)\s*$/, '').trim();
+  const title = normalize(cleanRawTitle);
   const desc = normalize(event.description);
 
   const rawId = `${teamId}_${season}_${title}_${desc}`;

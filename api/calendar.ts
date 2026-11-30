@@ -1,4 +1,5 @@
 // api/calendar.ts
+// [2026-11-30] - BUGFIX: Liga-Kürzel in Klammern am Ende von myTischtennis-Titeln (z. B. " (BKA E)") in generateStableEventId vor der Schlüsselbildung entfernt, damit die Live-Zuordnung zu match_lineups nach dem ICS-Sync stabil bleibt.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol im iCal-Feed einheitlich auf "🚗 " (statt "🚌 ") umgestellt.
 // [2026-11-22] - BUGFIX: Stabile VEVENT-UIDs (ohne laufenden Array-Index), SEQUENCE-Feld aus updatedAt für saubere Apple-Kalender-Updates bei Terminänderungen sowie Live-Auswertung von teams/match_lineups für "Meine Einsätze" (statt veralteter statischer myIcs-Bindung).
 // [2026-11-07] - FEATURE: Unterstützung für "Meine Einsätze" (?onlyMy=1&uid=...&hid=...&gids=...&tids=...&myIcs=...) im iCal-Abo-Feed ergänzt, damit beim Abonnieren mit aktivem Stern-Filter exakt die persönlichen Termine, Dienste, Sitzungen und Punktspiele ausgeliefert werden.
@@ -23,7 +24,8 @@ const generateStableEventId = (teamId: string, event: { startTime: number; title
       .replace(/_+/g, '_')
       .replace(/^_|_$/g, '');
 
-  const title = normalize(event.title || '');
+  const cleanRawTitle = (event.title || '').replace(/\s*\([^)]+\)\s*$/, '').trim();
+  const title = normalize(cleanRawTitle);
   const desc = normalize(event.description || '');
   const rawId = `${teamId}_${season}_${title}_${desc}`;
   return rawId.replace(/_+/g, '_').replace(/^_|_$/g, '');
