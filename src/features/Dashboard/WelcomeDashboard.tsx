@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Umschalter "Nach Themen | Nach Datum" aus dem Begrüßungs-Header direkt über den Termin-/Timeline-Bereich verschoben und Datums-Optionen hinter einem kompakten Einstellungs-Button gebündelt.
 // [2026-12-01] - UX-FEATURE: Konfigurierbare Zeiträume für Geburtstage (Default 7), Ehrungen (Default 30) und Rückblick (Default 3) im WelcomeDashboard (localStorage-persistiert) ergänzt.
 // [2026-12-01] - FEATURE: DashboardCelebrationsWidget für Berechtigte (viewEhrungen) oberhalb des Dashboard-Grids integriert.
 // [2026-11-26] - FEATURE: 1-Klick-Umschalter ("Nach Themen" vs. "Nach Datum") inkl. Option "Aufgaben separat / in Liste" (localStorage-persistiert) im Dashboard ergänzt.
@@ -12,9 +13,10 @@
 // src/features/Dashboard/WelcomeDashboard.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageCircle, LayoutGrid, CalendarClock } from 'lucide-react';
+import { MessageCircle, LayoutGrid, CalendarClock, SlidersHorizontal, Layers, CheckCircle2 } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
 import { ItemFormModal } from '../Shared/ItemFormModal';
+import { DaysStepperInput } from '../Shared/DaysStepperInput';
 import type { Task } from '../../core/types/models';
 
 // Import der neuen Hooks und Widgets
@@ -93,6 +95,8 @@ export const WelcomeDashboard: React.FC = () => {
     }
   });
 
+  const [showTimelineSettings, setShowTimelineSettings] = useState<boolean>(false);
+
   useEffect(() => { localStorage.setItem('dashboard_events_lookahead', eventsLookahead.toString()); }, [eventsLookahead]);
   useEffect(() => { localStorage.setItem('dashboard_services_lookahead', servicesLookahead.toString()); }, [servicesLookahead]);
   useEffect(() => { localStorage.setItem('dashboard_tasks_lookahead', tasksLookahead.toString()); }, [tasksLookahead]);
@@ -148,80 +152,154 @@ export const WelcomeDashboard: React.FC = () => {
     setIsItemModalOpen(true);
   };
 
+  const renderViewModeControls = () => (
+    <div className="space-y-2.5 mb-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-gray-200 shadow-xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode('topics')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'topics' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            Nach Themen
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('date')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              viewMode === 'date' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <CalendarClock className="w-3.5 h-3.5" />
+            Nach Datum
+          </button>
+        </div>
+
+        {viewMode === 'date' && (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="hidden sm:inline text-xs text-gray-500 truncate">
+              Termine {eventsLookahead}T · Dienste {servicesLookahead}T
+              {isAppUser ? (includeTasksInTimeline ? ' · inkl. Aufgaben' : ' · Aufgaben separat') : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowTimelineSettings(prev => !prev)}
+              title="Zeitraum & Aufgaben-Anzeige anpassen"
+              className={`p-1.5 sm:p-2 rounded-xl border shadow-xs transition-colors cursor-pointer shrink-0 ${
+                showTimelineSettings
+                  ? 'bg-blue-600 text-white border-blue-700'
+                  : 'bg-white hover:bg-blue-50 text-blue-700 border-gray-200'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {viewMode === 'date' && showTimelineSettings && (
+        <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <DaysStepperInput
+              value={eventsLookahead}
+              onValueChange={setEventsLookahead}
+              min={1}
+              max={365}
+              color="blue"
+              prefix="Termine:"
+              title="Vorschau Termine in Tagen"
+            />
+            <DaysStepperInput
+              value={servicesLookahead}
+              onValueChange={setServicesLookahead}
+              min={1}
+              max={365}
+              color="purple"
+              prefix="Dienste:"
+              title="Vorschau Dienste in Tagen"
+            />
+          </div>
+
+          {isAppUser && (
+            <div className="inline-flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200">
+              <button
+                type="button"
+                onClick={() => setIncludeTasksInTimeline(false)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  !includeTasksInTimeline ? 'bg-white text-blue-700 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <Layers className="w-3 h-3" />
+                Aufgaben separat
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeTasksInTimeline(true)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  includeTasksInTimeline ? 'bg-white text-blue-700 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                Aufgaben in Liste
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
-            <p className="text-lg text-gray-600 mt-2">
-              Hier ist dein Kompass. In deinem eingestellten Zeitraum stehen{' '}
-              <button
-                type="button"
-                onClick={() => scrollToSection(eventsSectionRef)}
-                className="font-bold text-blue-600 underline decoration-blue-300 underline-offset-4 hover:text-blue-800 hover:decoration-blue-600 transition-colors cursor-pointer"
-              >
-                {upcomingEvents.length} Termine
-              </button>
-              {isAppUser ? (
-                <>
-                  ,{' '}
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(servicesSectionRef)}
-                    className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
-                  >
-                    {totalServicesCount} Dienste
-                  </button>{' '}
-                  und{' '}
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(tasksSectionRef)}
-                    className="font-bold text-red-600 underline decoration-red-300 underline-offset-4 hover:text-red-800 hover:decoration-red-600 transition-colors cursor-pointer"
-                  >
-                    {myTasks.length} fällige Aufgaben
-                  </button>{' '}
-                  für dich an.
-                </>
-              ) : (
-                <>
-                  {' '}und{' '}
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection(servicesSectionRef)}
-                    className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
-                  >
-                    {totalServicesCount} Dienste
-                  </button>{' '}
-                  für dich an.
-                </>
-              )}
-            </p>
-          </div>
-
-          {/* 1-KLICK-UMSCHALTER: NACH THEMEN VS. NACH DATUM */}
-          <div className="inline-flex items-center bg-white p-1 rounded-xl border border-gray-200 shadow-xs shrink-0 self-start">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
+          <p className="text-lg text-gray-600 mt-2">
+            Hier ist dein Kompass. In deinem eingestellten Zeitraum stehen{' '}
             <button
               type="button"
-              onClick={() => setViewMode('topics')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                viewMode === 'topics' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
+              onClick={() => scrollToSection(eventsSectionRef)}
+              className="font-bold text-blue-600 underline decoration-blue-300 underline-offset-4 hover:text-blue-800 hover:decoration-blue-600 transition-colors cursor-pointer"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Nach Themen
+              {upcomingEvents.length} Termine
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('date')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                viewMode === 'date' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <CalendarClock className="w-3.5 h-3.5" />
-              Nach Datum
-            </button>
-          </div>
+            {isAppUser ? (
+              <>
+                ,{' '}
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(servicesSectionRef)}
+                  className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
+                >
+                  {totalServicesCount} Dienste
+                </button>{' '}
+                und{' '}
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(tasksSectionRef)}
+                  className="font-bold text-red-600 underline decoration-red-300 underline-offset-4 hover:text-red-800 hover:decoration-red-600 transition-colors cursor-pointer"
+                >
+                  {myTasks.length} fällige Aufgaben
+                </button>{' '}
+                für dich an.
+              </>
+            ) : (
+              <>
+                {' '}und{' '}
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(servicesSectionRef)}
+                  className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
+                >
+                  {totalServicesCount} Dienste
+                </button>{' '}
+                für dich an.
+              </>
+            )}
+          </p>
         </div>
 
         {/* WhatsApp Reminder Alert */}
@@ -263,14 +341,10 @@ export const WelcomeDashboard: React.FC = () => {
         {viewMode === 'date' ? (
           <div className={`grid grid-cols-1 ${isAppUser && !includeTasksInTimeline ? 'lg:grid-cols-12' : ''} gap-6 lg:gap-8`}>
             <div ref={eventsSectionRef} className={`${isAppUser && !includeTasksInTimeline ? 'lg:col-span-7' : 'w-full max-w-4xl'} scroll-mt-4`}>
+              {renderViewModeControls()}
               <DashboardChronologicalView
                 isAppUser={isAppUser}
                 includeTasks={includeTasksInTimeline}
-                onToggleIncludeTasks={setIncludeTasksInTimeline}
-                eventsLookahead={eventsLookahead}
-                onEventsLookaheadChange={setEventsLookahead}
-                servicesLookahead={servicesLookahead}
-                onServicesLookaheadChange={setServicesLookahead}
                 upcomingEvents={upcomingEvents}
                 upcomingServices={upcomingServices}
                 myLogisticsDuties={myLogisticsDuties}
@@ -303,6 +377,7 @@ export const WelcomeDashboard: React.FC = () => {
             <div className={`${isAppUser ? 'lg:col-span-7' : 'w-full max-w-3xl'} space-y-8`}>
               
               <div ref={eventsSectionRef} className="scroll-mt-4">
+                {renderViewModeControls()}
                 <DashboardEventsWidget 
                   eventsLookahead={eventsLookahead}
                   onLookaheadChange={setEventsLookahead}

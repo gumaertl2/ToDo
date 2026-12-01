@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-REFACTOR: Ansichts-Steuerleiste in die gemeinsame Umschaltzeile ("Nach Themen | Nach Datum" + Einklapp-Optionen) im WelcomeDashboard zusammengeführt.
 // [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für Termine & Dienste in der Datumsansicht eingebunden.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol einheitlich auf "🚗 " umgestellt.
 // [2026-11-26] - UX-FIX: Heim-/Auswärts-Symbol ("🏠 " / "🚗 ") einheitlich wie im Kalender direkt vor den Titel verschoben statt extra Badge.
@@ -7,18 +8,12 @@
 // src/features/Dashboard/components/DashboardChronologicalView.tsx
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Coffee, CheckCircle2, Clock, ChevronRight, Layers } from 'lucide-react';
+import { Calendar, Coffee, CheckCircle2, Clock, ChevronRight } from 'lucide-react';
 import type { Task } from '../../../core/types/models';
-import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardChronologicalViewProps {
   isAppUser: boolean;
   includeTasks: boolean;
-  onToggleIncludeTasks: (include: boolean) => void;
-  eventsLookahead: number;
-  onEventsLookaheadChange: (val: number) => void;
-  servicesLookahead: number;
-  onServicesLookaheadChange: (val: number) => void;
   upcomingEvents: any[];
   upcomingServices: any[];
   myLogisticsDuties: any[];
@@ -72,11 +67,6 @@ const formatTimeOnly = (ms: number): string => {
 export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProps> = ({
   isAppUser,
   includeTasks,
-  onToggleIncludeTasks,
-  eventsLookahead,
-  onEventsLookaheadChange,
-  servicesLookahead,
-  onServicesLookaheadChange,
   upcomingEvents,
   upcomingServices,
   myLogisticsDuties,
@@ -280,56 +270,6 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
 
   return (
     <section className="space-y-4">
-      {/* STEUERLEISTE */}
-      <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <DaysStepperInput
-            value={eventsLookahead}
-            onValueChange={onEventsLookaheadChange}
-            min={1}
-            max={365}
-            color="blue"
-            prefix="Termine:"
-            title="Vorschau Termine in Tagen"
-          />
-
-          <DaysStepperInput
-            value={servicesLookahead}
-            onValueChange={onServicesLookaheadChange}
-            min={1}
-            max={365}
-            color="purple"
-            prefix="Dienste:"
-            title="Vorschau Dienste in Tagen"
-          />
-        </div>
-
-        {isAppUser && (
-          <div className="inline-flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200">
-            <button
-              type="button"
-              onClick={() => onToggleIncludeTasks(false)}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1 ${
-                !includeTasks ? 'bg-white text-blue-700 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Layers className="w-3 h-3" />
-              Aufgaben separat
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleIncludeTasks(true)}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1 ${
-                includeTasks ? 'bg-white text-blue-700 shadow-2xs' : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <CheckCircle2 className="w-3 h-3" />
-              Aufgaben in Liste
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* TIMELINE */}
       {groupedTimeline.length === 0 ? (
         <div className="bg-white border border-gray-200 p-8 rounded-xl text-center text-gray-500 text-sm">
