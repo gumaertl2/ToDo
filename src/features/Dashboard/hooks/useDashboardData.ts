@@ -1,3 +1,4 @@
+// [2026-12-01] - FEATURE: Geburtstage (7 Tage) sowie runde Geburtstage & Vereinsjubiläen (30 Tage) für Berechtigte (viewEhrungen) im Dashboard ergänzt.
 // [2026-11-26] - UX-IMPROVEMENT: Location bei upcomingEvents für die Heim-/Auswärts-Kennzeichnung ("🏠 Heim" / "🚌 Auswärts") im Dashboard ergänzt.
 // [2026-11-26] - UX-IMPROVEMENT: Bei Logistik-/Saison-Diensten im Dashboard wird nun direkt die zugehörige Mannschaft (sub.name, z. B. "J1: ...") vorangestellt.
 // [2026-10-13] - BUGFIX: Dashboard an Stable-ID Architektur (generateStableEventId) angebunden, damit Fahrer/Betreuer Dienste wieder korrekt gefunden werden.
@@ -7,6 +8,21 @@
 import { useMemo, useCallback } from 'react';
 import { useClubStore } from '../../../store/useClubStore';
 import { generateStableEventId } from '../../Users/hooks/useMatchLineupMatrix';
+
+export interface DashboardCelebrationItem {
+  id: string;
+  helperId: string;
+  name: string;
+  memberStatus: string;
+  kind: 'BIRTHDAY' | 'ROUND_BIRTHDAY' | 'ANNIVERSARY';
+  value: number;
+  daysUntil: number;
+  occurrenceDateLabel: string;
+  occurrenceYear: number;
+}
+
+const DEFAULT_ROUND_BIRTHDAYS = [18, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+const DEFAULT_ROUND_ANNIVERSARIES = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80];
 
 export const useDashboardData = (
   eventsLookahead: number,
@@ -28,6 +44,9 @@ export const useDashboardData = (
   const userRoleProfile = roleProfiles?.find(p => p.id === user?.roleProfileId);
   const canManageEvents = !!(userRoleProfile?.permissions as any)?.manageEvents || !!(user?.permissions as any)?.manageEvents;
   const canManageTasks = !!(userRoleProfile?.permissions as any)?.manageTasks || !!(user?.permissions as any)?.manageTasks;
+  const canViewEhrungen = !!(userRoleProfile?.permissions as any)?.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen;
+  const canManageMitglieder = !!(userRoleProfile?.permissions as any)?.manageMitglieder || !!(user?.permissions as any)?.manageMitglieder;
+  const canViewJugend = canManageMitglieder || !!(userRoleProfile?.permissions as any)?.viewJugend || !!(user?.permissions as any)?.viewJugend;
 
   const isAppUser = !!user?.roleProfileId || canManageEvents || canManageTasks;
 
@@ -420,8 +439,124 @@ export const useDashboardData = (
     return count;
   }, [user, calendarEvents, tasks, events, calendarSubscriptions, todayStart, isAppUser]);
 
+  const upcomingCelebrations = useMemo<DashboardCelebrationItem[]>(() => {
+    if (!canViewEhrungen || !helpers || helpers.length === 0) return [];
+
+    let roundBirthdays = DEFAULT_ROUND_BIRTHDAYS;
+    let roundAnniversaries = DEFAULT_ROUND_ANNIVERSARIES;
+    try {
+      const savedB = localStorage.getItem('papatodo_round_birthdays');
+      if (savedB) roundBirthdays = JSON.parse(savedB);
+      const savedA = localStorage.getItem('papatodo_round_anniversaries');
+      if (savedA) roundAnniversaries = JSON.parse(savedA);
+    } catch {
+      // Fallback auf Standard-Werte
+    }
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const todayUtc = Date.UTC(currentYear, now.getMonth(), now.getDate());
+    const MS_PER_DAY = 86400000;
+
+    const items: DashboardCelebrationItem[] = [];
+
+    const computeNextOccurrence = (dateStr?: string) => {
+      if (!dateStr) return null;
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return null;
+      const originYear = parseInt(parts[0], 10);
+      const monthIdx = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (isNaN(originYear) || isNaN(monthIdx) || isNaN(day) || monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) {
+        return null;
+      }
+
+      let targetYear = currentYear;
+      let nextUtc = Date.UTC(targetYear, monthIdx, day);
+      if (nextUtc < todayUtc) {
+        targetYear += 1;
+        nextUtc = Date.UTC(targetYear, monthIdx, day);
+      }
+
+      const daysUntil = Math.round((nextUtc - todayUtc) / MS_PER_DAY);
+      const value = targetYear - originYear;
+      if (value <= 0) return null;
+
+      const occDate = new Date(targetYear, monthIdx, day);
+      const occurrenceDateLabel = occDate
+        .toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
+        .replace('.,', ',');
+
+      return { daysUntil, value, occurrenceDateLabel, occurrenceYear: targetYear };
+    };
+
+    helpers.forEach(h => {
+      const status = h.memberStatus || 'AKTIV';
+      if (status === 'JUGEND' && !canViewJugend) return;
+
+      const bday = computeNextOccurrence(h.geburtsdatum);
+      if (bday) {
+        const isRound = roundBirthdays.includes(bday.value);
+        if (isRound && bday.daysUntil <= 30) {
+          items.push({
+            id: `r-bday-${h.id}-${bday.occurrenceYear}`,
+            helperId: h.id,
+            name: h.name,
+            memberStatus: status,
+            kind: 'ROUND_BIRTHDAY',
+            value: bday.value,
+            daysUntil: bday.daysUntil,
+            occurrenceDateLabel: bday.occurrenceDateLabel,
+            occurrenceYear: bday.occurrenceYear
+          });
+        } else if (!isRound && bday.daysUntil <= 7) {
+          items.push({
+            id: `bday-${h.id}-${bday.occurrenceYear}`,
+            helperId: h.id,
+            name: h.name,
+            memberStatus: status,
+            kind: 'BIRTHDAY',
+            value: bday.value,
+            daysUntil: bday.daysUntil,
+            occurrenceDateLabel: bday.occurrenceDateLabel,
+            occurrenceYear: bday.occurrenceYear
+          });
+        }
+      }
+
+      const anniv = computeNextOccurrence(h.eintrittsdatum);
+      if (anniv && roundAnniversaries.includes(anniv.value) && anniv.daysUntil <= 30) {
+        items.push({
+          id: `anniv-${h.id}-${anniv.occurrenceYear}`,
+          helperId: h.id,
+          name: h.name,
+          memberStatus: status,
+          kind: 'ANNIVERSARY',
+          value: anniv.value,
+          daysUntil: anniv.daysUntil,
+          occurrenceDateLabel: anniv.occurrenceDateLabel,
+          occurrenceYear: anniv.occurrenceYear
+        });
+      }
+    });
+
+    const kindPriority: Record<DashboardCelebrationItem['kind'], number> = {
+      ROUND_BIRTHDAY: 0,
+      ANNIVERSARY: 1,
+      BIRTHDAY: 2
+    };
+
+    return items.sort((a, b) => {
+      if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
+      if (kindPriority[a.kind] !== kindPriority[b.kind]) return kindPriority[a.kind] - kindPriority[b.kind];
+      return a.name.localeCompare(b.name, 'de');
+    });
+  }, [canViewEhrungen, canViewJugend, helpers, todayStart]);
+
   return {
     isAppUser,
+    canViewEhrungen,
+    upcomingCelebrations,
     myTasks,
     totalOpenTasksCount,
     upcomingEvents,

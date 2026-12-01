@@ -1,3 +1,4 @@
+// [2026-12-01] - FEATURE: DashboardCelebrationsWidget für Berechtigte (viewEhrungen) oberhalb des Dashboard-Grids integriert.
 // [2026-11-26] - FEATURE: 1-Klick-Umschalter ("Nach Themen" vs. "Nach Datum") inkl. Option "Aufgaben separat / in Liste" (localStorage-persistiert) im Dashboard ergänzt.
 // [2026-10-18] - UX-FEATURE: Kompass-Zähler ("Termine", "Dienste", "fällige Aufgaben") im WelcomeDashboard als klickbare Smooth-Scroll-Sprungmarken zu den jeweiligen Kacheln ausgebaut (ideal für Mobile).
 // [2026-10-12] - REFACTOR: WelcomeDashboard massiv verschlankt. Komplette Daten-Logik (useDashboardData) und UI-Blöcke in eigenständige Dateien/Widgets ausgelagert.
@@ -22,6 +23,7 @@ import { DashboardServicesWidget } from './components/DashboardServicesWidget';
 import { DashboardSessionsWidget } from './components/DashboardSessionsWidget';
 import { DashboardTasksWidget } from './components/DashboardTasksWidget';
 import { DashboardChronologicalView } from './components/DashboardChronologicalView';
+import { DashboardCelebrationsWidget } from './components/DashboardCelebrationsWidget';
 
 export const WelcomeDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -104,6 +106,8 @@ export const WelcomeDashboard: React.FC = () => {
   // --- GEHIRN (DATEN-LOGIK) ---
   const {
     isAppUser,
+    canViewEhrungen,
+    upcomingCelebrations,
     myTasks,
     totalOpenTasksCount,
     upcomingEvents,
@@ -216,6 +220,11 @@ export const WelcomeDashboard: React.FC = () => {
               Jetzt erledigen
             </button>
           </div>
+        )}
+
+        {/* Geburtstage & Ehrungen (nur für Berechtigte & nur wenn aktuell etwas ansteht) */}
+        {canViewEhrungen && upcomingCelebrations.length > 0 && (
+          <DashboardCelebrationsWidget items={upcomingCelebrations} />
         )}
 
         {/* DASHBOARD GRID */}

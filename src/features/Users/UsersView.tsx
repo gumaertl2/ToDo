@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Deep-Link Support für Tab-Navigation via location.state?.tab (z. B. direkter Sprung aus dem Dashboard in "Ehrungen & Jubiläen") ergänzt.
 // [2026-10-26] - UX-UPDATE: Standard-Tab beim Öffnen auf "mitglieder" gesetzt (damit Telefonnummern/Kontaktdaten auch für Admins sofort sichtbar sind) und Tab-Bezeichnung von "Mitglieder & Helfer" auf "Mitglieder" verkürzt.
 // [2026-07-23] - UX-CLEANUP: Domain-Language angepasst ("App-Nutzer" -> "Vorstand", "Gast" -> "Mitglied").
 // [2026-07-23] - BUGFIX: Ungenutzte Variablen (Trash2, handleSafeDeleteHelper) nach DSGVO-Cleanup entfernt (TS6133 Fix).
@@ -12,6 +13,7 @@
 // 2026-05-13 22:10 - UX-CLEANUP: Toolbar zentralisiert. Doppelte Buttons entfernt & Matrix-Button restauriert.
 // src/features/Users/UsersView.tsx
 import React, { useEffect, useState, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useClubStore } from '../../store/useClubStore';
 // CHIRURGISCHER EINGRIFF: Trash2 entfernt
 import { UserPlus, Tag, Upload, Lock, Users } from 'lucide-react';
@@ -34,6 +36,7 @@ import { TeamsTab } from './tabs/TeamsTab';
 import type { Helper, User, Group, AgendaItem, Team } from '../../core/types/models'; 
 
 export const UsersView: React.FC = () => {
+  const location = useLocation();
   const { 
     user, roleProfiles, groups, fetchUsersAndHelpers, fetchTemplatesAndRoutines, fetchEvents, fetchTasks, fetchTeams,
     saveAgendaItem, isUsersLoading,
@@ -41,7 +44,10 @@ export const UsersView: React.FC = () => {
     allAgendaItems 
   } = useClubStore(); // CHIRURGISCHER EINGRIFF: deleteHelper entfernt
   
-  const [activeTab, setActiveTab] = useState<'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'>('mitglieder');
+  const requestedTab = (location.state as { tab?: 'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'; targetYear?: number } | null)?.tab;
+  const requestedTargetYear = (location.state as { targetYear?: number } | null)?.targetYear;
+
+  const [activeTab, setActiveTab] = useState<'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'>(requestedTab || 'mitglieder');
   
   const [isHelperModalOpen, setIsHelperModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
@@ -76,6 +82,12 @@ export const UsersView: React.FC = () => {
   const canManageAppUsers = perms.viewAppUsers !== undefined ? perms.viewAppUsers : isSysAdmin;
   const canViewRoles = perms.viewRoles !== undefined ? perms.viewRoles : isSysAdmin;
   const canManageMitglieder = !!perms.manageMitglieder;
+
+  useEffect(() => {
+    if (requestedTab) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab, location.key]);
 
   useEffect(() => {
     if (focusedHelperId) {
@@ -116,17 +128,17 @@ export const UsersView: React.FC = () => {
   const availableTabs = [
     { id: 'mitglieder', label: 'Mitglieder', show: true }, 
     { id: 'teams', label: 'Teams & Gruppen', show: true }, 
-    { id: 'ehrungen', label: 'Ehrungen & Jubiläen', show: !!perms.viewEhrungen },
+    { id: 'ehrungen', label: 'Ehrungen & Jubiläen', show: !!perms.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen },
     // CHIRURGISCHER EINGRIFF: 'App-Nutzer' zu 'Vorstand' geändert
     { id: 'appusers', label: 'Vorstand', show: canManageAppUsers }, 
     { id: 'rollen', label: 'Rollen & Ämter', show: canViewRoles },  
   ].filter(tab => tab.show);
 
   useEffect(() => {
-    if (!availableTabs.find(t => t.id === activeTab) && availableTabs.length > 0) {
+    if (roleProfiles.length > 0 && !availableTabs.find(t => t.id === activeTab) && availableTabs.length > 0) {
       setActiveTab(availableTabs[0].id as any);
     }
-  }, [availableTabs, activeTab]);
+  }, [availableTabs, activeTab, roleProfiles.length]);
 
   const editingParentTask = editingTask?.parentItemId ? allAgendaItems.find(t => t.id === editingTask.parentItemId) : undefined;
 
@@ -207,7 +219,7 @@ export const UsersView: React.FC = () => {
             {activeTab === 'mitglieder' && <MitgliederTab openHelperEditor={openHelperEditor} canManageMitglieder={canManageMitglieder} />}
             {activeTab === 'teams' && <TeamsTab openTeamEditor={openTeamEditor} canManageMitglieder={canManageMitglieder} />}
             {activeTab === 'rollen' && <RollenTab isAdmin={canManageAppUsers} expandedGroups={expandedGroups} toggleGroupExpanded={toggleGroupExpanded} openGroupEditor={openGroupEditor} openTaskEditor={openTaskEditor} />}
-            {activeTab === 'ehrungen' && <EhrungenTab />}
+            {activeTab === 'ehrungen' && <EhrungenTab initialYear={requestedTargetYear} />}
           </div>
         )}
       </div>
