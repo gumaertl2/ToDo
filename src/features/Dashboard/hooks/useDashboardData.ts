@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: 3-Tage-Rückblick für nachträgliche Geburtstags-/Jubiläumswünsche sowie Handynummer-Erkennung (whatsappPhone) in useDashboardData ergänzt.
 // [2026-12-01] - FEATURE: Geburtstage (7 Tage) sowie runde Geburtstage & Vereinsjubiläen (30 Tage) für Berechtigte (viewEhrungen) im Dashboard ergänzt.
 // [2026-11-26] - UX-IMPROVEMENT: Location bei upcomingEvents für die Heim-/Auswärts-Kennzeichnung ("🏠 Heim" / "🚌 Auswärts") im Dashboard ergänzt.
 // [2026-11-26] - UX-IMPROVEMENT: Bei Logistik-/Saison-Diensten im Dashboard wird nun direkt die zugehörige Mannschaft (sub.name, z. B. "J1: ...") vorangestellt.
@@ -19,6 +20,7 @@ export interface DashboardCelebrationItem {
   daysUntil: number;
   occurrenceDateLabel: string;
   occurrenceYear: number;
+  whatsappPhone?: string;
 }
 
 const DEFAULT_ROUND_BIRTHDAYS = [18, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
@@ -460,7 +462,23 @@ export const useDashboardData = (
 
     const items: DashboardCelebrationItem[] = [];
 
-    const computeNextOccurrence = (dateStr?: string) => {
+    const normalizeWhatsAppPhone = (rawPhone?: string): string | undefined => {
+      if (!rawPhone) return undefined;
+      let cleaned = String(rawPhone).replace(/\(0\)/g, '').trim().replace(/[^0-9+]/g, '');
+      if (!cleaned) return undefined;
+      if (cleaned.startsWith('00')) cleaned = '+' + cleaned.substring(2);
+      else if (cleaned.startsWith('0')) cleaned = '+49' + cleaned.substring(1);
+
+      if (cleaned.startsWith('+49')) {
+        return /^\+491[567]\d{6,}$/.test(cleaned) ? cleaned : undefined;
+      }
+      if (cleaned.startsWith('+') && cleaned.length >= 10) {
+        return cleaned;
+      }
+      return undefined;
+    };
+
+    const computeOccurrenceInWindow = (dateStr: string | undefined, minDays: number, maxDays: number) => {
       if (!dateStr) return null;
       const parts = dateStr.split('-');
       if (parts.length !== 3) return null;
@@ -471,33 +489,32 @@ export const useDashboardData = (
         return null;
       }
 
-      let targetYear = currentYear;
-      let nextUtc = Date.UTC(targetYear, monthIdx, day);
-      if (nextUtc < todayUtc) {
-        targetYear += 1;
-        nextUtc = Date.UTC(targetYear, monthIdx, day);
+      for (const candidateYear of [currentYear - 1, currentYear, currentYear + 1]) {
+        const occUtc = Date.UTC(candidateYear, monthIdx, day);
+        const daysUntil = Math.round((occUtc - todayUtc) / MS_PER_DAY);
+        const value = candidateYear - originYear;
+        if (value > 0 && daysUntil >= minDays && daysUntil <= maxDays) {
+          const occDate = new Date(candidateYear, monthIdx, day);
+          const occurrenceDateLabel = occDate
+            .toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
+            .replace('.,', ',');
+          return { daysUntil, value, occurrenceDateLabel, occurrenceYear: candidateYear };
+        }
       }
 
-      const daysUntil = Math.round((nextUtc - todayUtc) / MS_PER_DAY);
-      const value = targetYear - originYear;
-      if (value <= 0) return null;
-
-      const occDate = new Date(targetYear, monthIdx, day);
-      const occurrenceDateLabel = occDate
-        .toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
-        .replace('.,', ',');
-
-      return { daysUntil, value, occurrenceDateLabel, occurrenceYear: targetYear };
+      return null;
     };
 
     helpers.forEach(h => {
       const status = h.memberStatus || 'AKTIV';
       if (status === 'JUGEND' && !canViewJugend) return;
 
-      const bday = computeNextOccurrence(h.geburtsdatum);
+      const whatsappPhone = normalizeWhatsAppPhone(h.telefon);
+
+      const bday = computeOccurrenceInWindow(h.geburtsdatum, -3, 30);
       if (bday) {
         const isRound = roundBirthdays.includes(bday.value);
-        if (isRound && bday.daysUntil <= 30) {
+        if (isRound && bday.daysUntil >= -3 && bday.daysUntil <= 30) {
           items.push({
             id: `r-bday-${h.id}-${bday.occurrenceYear}`,
             helperId: h.id,
@@ -507,9 +524,10 @@ export const useDashboardData = (
             value: bday.value,
             daysUntil: bday.daysUntil,
             occurrenceDateLabel: bday.occurrenceDateLabel,
-            occurrenceYear: bday.occurrenceYear
+            occurrenceYear: bday.occurrenceYear,
+            whatsappPhone
           });
-        } else if (!isRound && bday.daysUntil <= 7) {
+        } else if (!isRound && bday.daysUntil >= -3 && bday.daysUntil <= 7) {
           items.push({
             id: `bday-${h.id}-${bday.occurrenceYear}`,
             helperId: h.id,
@@ -519,13 +537,14 @@ export const useDashboardData = (
             value: bday.value,
             daysUntil: bday.daysUntil,
             occurrenceDateLabel: bday.occurrenceDateLabel,
-            occurrenceYear: bday.occurrenceYear
+            occurrenceYear: bday.occurrenceYear,
+            whatsappPhone
           });
         }
       }
 
-      const anniv = computeNextOccurrence(h.eintrittsdatum);
-      if (anniv && roundAnniversaries.includes(anniv.value) && anniv.daysUntil <= 30) {
+      const anniv = computeOccurrenceInWindow(h.eintrittsdatum, -3, 30);
+      if (anniv && roundAnniversaries.includes(anniv.value)) {
         items.push({
           id: `anniv-${h.id}-${anniv.occurrenceYear}`,
           helperId: h.id,
@@ -535,7 +554,8 @@ export const useDashboardData = (
           value: anniv.value,
           daysUntil: anniv.daysUntil,
           occurrenceDateLabel: anniv.occurrenceDateLabel,
-          occurrenceYear: anniv.occurrenceYear
+          occurrenceYear: anniv.occurrenceYear,
+          whatsappPhone
         });
       }
     });
@@ -547,7 +567,14 @@ export const useDashboardData = (
     };
 
     return items.sort((a, b) => {
-      if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
+      // Gruppen-Reihenfolge: 0 = Heute, 1 = Kommende (aufsteigend), 2 = Letzte 3 Tage (-1 vor -2 vor -3)
+      const groupA = a.daysUntil === 0 ? 0 : a.daysUntil > 0 ? 1 : 2;
+      const groupB = b.daysUntil === 0 ? 0 : b.daysUntil > 0 ? 1 : 2;
+      if (groupA !== groupB) return groupA - groupB;
+
+      if (a.daysUntil !== b.daysUntil) {
+        return groupA === 2 ? b.daysUntil - a.daysUntil : a.daysUntil - b.daysUntil;
+      }
       if (kindPriority[a.kind] !== kindPriority[b.kind]) return kindPriority[a.kind] - kindPriority[b.kind];
       return a.name.localeCompare(b.name, 'de');
     });

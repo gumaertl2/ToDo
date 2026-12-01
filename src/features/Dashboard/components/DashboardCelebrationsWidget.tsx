@@ -1,11 +1,15 @@
+// [2026-12-01] - UX-IMPROVEMENT: Durchgehende "Bereits gewesen"-Trennlinie vor vergangenen Ehrentagen (3-Tage-Rückblick) analog zum Ehrungen-Reiter ergänzt.
+// [2026-12-01] - FEATURE: Poka-Yoke für WhatsApp-Glückwünsche (Zukunfts-Warnung & Vergangenheits-Hinweis mit automatischem "nachträglich"-Text) sowie benutzereigene Grußtext-Vorlagen (pro User in Firebase synchronisiert) ergänzt.
+// [2026-12-01] - UX-IMPROVEMENT: Klick auf jede Personenkarte springt direkt zu den Kontaktdaten in der Mitgliederliste; zusätzlich 1-Klick-WhatsApp-Glückwunschbutton (bei hinterlegter Handynummer) ergänzt.
 // [2026-12-01] - UX-MOBILE: Platzbedarf auf Smartphones mehr als halbiert (einzeiliger Kompakt-Header, Heute-Pill im Header nur im eingeklappten Zustand, schlanke Zeilen ohne Zeilenumbruch).
 // [2026-12-01] - FEATURE: Kompaktes Dashboard-Widget für anstehende Geburtstage (7 Tage) sowie runde Geburtstage & Vereinsjubiläen (30 Tage) erstellt.
 // src/features/Dashboard/components/DashboardCelebrationsWidget.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Cake, Gift, Award, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import { Cake, Gift, Award, ChevronDown, ChevronUp, ArrowRight, MessageCircle, Edit3, Check, RotateCcw } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { DashboardCelebrationItem } from '../hooks/useDashboardData';
+import type { CelebrationTemplates } from '../../../core/types/models';
 
 interface DashboardCelebrationsWidgetProps {
   items: DashboardCelebrationItem[];
@@ -13,7 +17,33 @@ interface DashboardCelebrationsWidgetProps {
 
 export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetProps> = ({ items }) => {
   const navigate = useNavigate();
-  const { setFocusedHelperId } = useClubStore();
+  const { user, users, updateUser, setFocusedHelperId } = useClubStore();
+
+  const currentUserRecord = users.find(u => u.id === user?.id) || user;
+  const senderFirstName = currentUserRecord?.name?.trim().split(/\s+/)[0] || '';
+  const signatureSuffix = senderFirstName ? ` Viele Grüße, ${senderFirstName}` : '';
+
+  const defaultBirthdayTpl = `Hallo {vorname}, ich gratuliere Dir herzlich zu Deinem {zahl}. Geburtstag und wünsche Dir alles Gute! 🎉🎂${signatureSuffix}`;
+  const defaultBirthdayBelatedTpl = `Hallo {vorname}, ich gratuliere Dir herzlich nachträglich zu Deinem {zahl}. Geburtstag und wünsche Dir alles Gute! 🎉🎂${signatureSuffix}`;
+  const defaultAnniversaryTpl = `Hallo {vorname}, herzlichen Glückwunsch und vielen Dank für {zahl} Jahre Treue im Verein! 🏓🏅${signatureSuffix}`;
+
+  const storageKey = `papatodo_celebration_templates_${user?.id || 'guest'}`;
+
+  const loadEffectiveTemplates = (): Required<CelebrationTemplates> => {
+    let localSaved: CelebrationTemplates = {};
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) localSaved = JSON.parse(raw);
+    } catch {
+      // Ignorieren
+    }
+    const remoteSaved = currentUserRecord?.celebrationTemplates || {};
+    return {
+      birthday: remoteSaved.birthday || localSaved.birthday || defaultBirthdayTpl,
+      birthdayBelated: remoteSaved.birthdayBelated || localSaved.birthdayBelated || defaultBirthdayBelatedTpl,
+      anniversary: remoteSaved.anniversary || localSaved.anniversary || defaultAnniversaryTpl
+    };
+  };
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -23,11 +53,23 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
     }
   });
 
+  const [isEditingTemplates, setIsEditingTemplates] = useState(false);
+  const [draftTemplates, setDraftTemplates] = useState<Required<CelebrationTemplates>>(loadEffectiveTemplates);
+  const [isSavingTemplates, setIsSavingTemplates] = useState(false);
+
+  useEffect(() => {
+    if (!isEditingTemplates) {
+      setDraftTemplates(loadEffectiveTemplates());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUserRecord?.celebrationTemplates, senderFirstName, isEditingTemplates]);
+
   if (!items || items.length === 0) return null;
 
   const toggleCollapsed = () => {
     const next = !isCollapsed;
     setIsCollapsed(next);
+    if (next) setIsEditingTemplates(false);
     try {
       localStorage.setItem('papatodo_dashboard_celebrations_collapsed', String(next));
     } catch {
@@ -35,21 +77,106 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
     }
   };
 
+  const handleSaveTemplates = async () => {
+    const cleaned: CelebrationTemplates = {
+      birthday: draftTemplates.birthday.trim() || defaultBirthdayTpl,
+      birthdayBelated: draftTemplates.birthdayBelated.trim() || defaultBirthdayBelatedTpl,
+      anniversary: draftTemplates.anniversary.trim() || defaultAnniversaryTpl
+    };
+
+    setIsSavingTemplates(true);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(cleaned));
+      const fullUserInStore = users.find(u => u.id === user?.id);
+      if (fullUserInStore) {
+        await updateUser({
+          ...fullUserInStore,
+          celebrationTemplates: cleaned
+        });
+      }
+      setIsEditingTemplates(false);
+    } finally {
+      setIsSavingTemplates(false);
+    }
+  };
+
+  const handleResetTemplates = () => {
+    setDraftTemplates({
+      birthday: defaultBirthdayTpl,
+      birthdayBelated: defaultBirthdayBelatedTpl,
+      anniversary: defaultAnniversaryTpl
+    });
+  };
+
   const todayCount = items.filter(i => i.daysUntil === 0).length;
 
   const handleItemClick = (item: DashboardCelebrationItem) => {
-    if (item.kind === 'ROUND_BIRTHDAY' || item.kind === 'ANNIVERSARY') {
-      navigate('/users', { state: { tab: 'ehrungen', targetYear: item.occurrenceYear } });
+    setFocusedHelperId(item.helperId);
+    navigate('/users', { state: { tab: 'mitglieder' } });
+  };
+
+  const buildGreetingMessage = (item: DashboardCelebrationItem): string => {
+    const tpls = loadEffectiveTemplates();
+    const firstName = item.name.trim().split(/\s+/)[0] || item.name;
+    const isPast = item.daysUntil < 0;
+
+    let rawTpl = '';
+    if (item.kind === 'ANNIVERSARY') {
+      rawTpl = tpls.anniversary;
+      if (isPast && !/nachträglich/i.test(rawTpl)) {
+        if (/herzlichen glückwunsch/i.test(rawTpl)) {
+          rawTpl = rawTpl.replace(/herzlichen glückwunsch/i, match => `${match} nachträglich`);
+        } else {
+          rawTpl = `Nachträglich: ${rawTpl}`;
+        }
+      }
     } else {
-      setFocusedHelperId(item.helperId);
-      navigate('/users', { state: { tab: 'mitglieder' } });
+      rawTpl = isPast ? tpls.birthdayBelated : tpls.birthday;
     }
+
+    return rawTpl
+      .replace(/\{vorname\}/gi, firstName)
+      .replace(/\{zahl\}/gi, String(item.value));
+  };
+
+  const handleWhatsAppClick = (e: React.MouseEvent, item: DashboardCelebrationItem) => {
+    e.stopPropagation();
+    if (!item.whatsappPhone) return;
+
+    const eventTypeLabel = item.kind === 'ANNIVERSARY' ? 'Das Vereinsjubiläum' : 'Der Geburtstag';
+
+    if (item.daysUntil > 0) {
+      const whenText =
+        item.daysUntil === 1
+          ? `erst morgen (${item.occurrenceDateLabel})`
+          : `erst in ${item.daysUntil} Tagen (${item.occurrenceDateLabel})`;
+      const proceed = window.confirm(
+        `⚠️ Achtung: ${eventTypeLabel} von ${item.name} ist ${whenText}!\n\nVorher gratulieren bringt bekanntlich Unglück 😉 – möchtest du WhatsApp trotzdem schon öffnen?`
+      );
+      if (!proceed) return;
+    } else if (item.daysUntil < 0) {
+      const daysAgo = Math.abs(item.daysUntil);
+      const agoText =
+        daysAgo === 1
+          ? `bereits gestern (${item.occurrenceDateLabel})`
+          : `bereits vor ${daysAgo} Tagen (${item.occurrenceDateLabel})`;
+      const proceed = window.confirm(
+        `ℹ️ Hinweis: ${eventTypeLabel} von ${item.name} war ${agoText}.\n\nWhatsApp jetzt mit deinem Text für nachträgliche Glückwünsche öffnen?`
+      );
+      if (!proceed) return;
+    }
+
+    const text = buildGreetingMessage(item);
+    const cleanDigits = item.whatsappPhone.replace(/^\+/, '');
+    window.open(`https://wa.me/${cleanDigits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   const formatCountdown = (item: DashboardCelebrationItem) => {
     if (item.daysUntil === 0) return `🎉 Heute · ${item.occurrenceDateLabel}`;
     if (item.daysUntil === 1) return `Morgen · ${item.occurrenceDateLabel}`;
-    return `in ${item.daysUntil} Tagen · ${item.occurrenceDateLabel}`;
+    if (item.daysUntil > 1) return `in ${item.daysUntil} Tagen · ${item.occurrenceDateLabel}`;
+    if (item.daysUntil === -1) return `⏪ Gestern · ${item.occurrenceDateLabel}`;
+    return `⏪ vor ${Math.abs(item.daysUntil)} Tagen · ${item.occurrenceDateLabel}`;
   };
 
   return (
@@ -77,12 +204,27 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
               )}
             </div>
             <p className="text-xs text-gray-500 hidden sm:block">
-              Geburtstage (7 Tage) · Runde Geburtstage & Vereinsjubiläen (30 Tage)
+              Geburtstage (7 Tage) · Runde Geburtstage & Vereinsjubiläen (30 Tage) · 3 Tage Rückblick
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (isCollapsed) setIsCollapsed(false);
+              setIsEditingTemplates(prev => !prev);
+            }}
+            title="Meinen persönlichen WhatsApp-Grußtext anpassen"
+            className={`p-1 sm:p-1.5 rounded-lg border transition-colors cursor-pointer ${
+              isEditingTemplates
+                ? 'bg-emerald-600 text-white border-emerald-700'
+                : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200'
+            }`}
+          >
+            <Edit3 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
           <button
             type="button"
             onClick={() => navigate('/users', { state: { tab: 'ehrungen' } })}
@@ -102,26 +244,114 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
         </div>
       </div>
 
+      {isEditingTemplates && !isCollapsed && (
+        <div className="p-3 sm:p-4 bg-emerald-50/50 border-b border-emerald-100 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
+                Mein persönlicher WhatsApp-Grußtext ({senderFirstName || 'Mein Account'})
+              </h3>
+              <p className="text-[11px] text-emerald-800/80">
+                Nur für dich gespeichert · Platzhalter: <code className="font-mono font-bold">{'{vorname}'}</code> und <code className="font-mono font-bold">{'{zahl}'}</code>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetTemplates}
+              className="text-[11px] font-semibold text-gray-600 hover:text-gray-900 bg-white px-2 py-1 rounded border border-gray-200 flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Standard
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2">
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Geburtstag (am Ehrentag)</label>
+              <input
+                type="text"
+                value={draftTemplates.birthday}
+                onChange={e => setDraftTemplates(prev => ({ ...prev, birthday: e.target.value }))}
+                className="w-full text-xs px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Geburtstag (nachträglich)</label>
+              <input
+                type="text"
+                value={draftTemplates.birthdayBelated}
+                onChange={e => setDraftTemplates(prev => ({ ...prev, birthdayBelated: e.target.value }))}
+                className="w-full text-xs px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Vereinsjubiläum</label>
+              <input
+                type="text"
+                value={draftTemplates.anniversary}
+                onChange={e => setDraftTemplates(prev => ({ ...prev, anniversary: e.target.value }))}
+                className="w-full text-xs px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsEditingTemplates(false)}
+              className="text-xs font-semibold text-gray-600 hover:text-gray-900 px-3 py-1.5 rounded-lg bg-white border border-gray-200 cursor-pointer"
+            >
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              disabled={isSavingTemplates}
+              onClick={handleSaveTemplates}
+              className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3 py-1.5 rounded-lg shadow-xs flex items-center gap-1 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{isSavingTemplates ? 'Speichert...' : 'Für mich speichern'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {!isCollapsed && (
         <div className={`p-2.5 sm:p-4 grid grid-cols-1 ${items.length > 1 ? 'md:grid-cols-2' : ''} gap-1.5 sm:gap-2.5`}>
-          {items.map(item => {
+          {items.map((item, idx) => {
             const isToday = item.daysUntil === 0;
+            const isPast = item.daysUntil < 0;
             const isRoundBday = item.kind === 'ROUND_BIRTHDAY';
             const isAnniv = item.kind === 'ANNIVERSARY';
+            const showPastDivider = isPast && (idx === 0 || items[idx - 1].daysUntil >= 0);
 
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleItemClick(item)}
-                title={
-                  isRoundBday || isAnniv
-                    ? 'Klicken, um zum Reiter „Ehrungen & Jubiläen“ zu springen'
-                    : 'Klicken, um direkt zum Mitglied in der Mitgliederliste zu springen'
-                }
+              <React.Fragment key={item.id}>
+                {showPastDivider && (
+                  <div className="col-span-full flex items-center gap-2 pt-1.5 pb-0.5">
+                    <div className="h-px bg-gray-200 flex-1" />
+                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                      Bereits gewesen
+                    </span>
+                    <div className="h-px bg-gray-200 flex-1" />
+                  </div>
+                )}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleItemClick(item)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleItemClick(item);
+                  }
+                }}
+                title="Klicken, um direkt zu den Kontaktdaten in der Mitgliederliste zu springen"
                 className={`w-full text-left flex items-center justify-between gap-2 sm:gap-3 px-3 py-1.5 sm:p-2.5 rounded-xl border transition-all cursor-pointer ${
                   isToday
                     ? 'bg-gradient-to-r from-amber-50 to-pink-50 border-pink-300 ring-1 ring-pink-200/70 shadow-xs hover:shadow-sm'
+                    : isPast
+                    ? 'bg-amber-50/30 border-amber-200/70 opacity-85 hover:opacity-100 hover:border-amber-300'
                     : isRoundBday
                     ? 'bg-pink-50/30 border-pink-100 hover:border-pink-300 hover:bg-pink-50/60'
                     : isAnniv
@@ -163,13 +393,17 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
                         {item.memberStatus}
                       </span>
                     </div>
-                    <p className={`text-[11px] sm:text-xs leading-tight mt-0.5 truncate ${isToday ? 'font-bold text-pink-700' : 'text-gray-500'}`}>
+                    <p
+                      className={`text-[11px] sm:text-xs leading-tight mt-0.5 truncate ${
+                        isToday ? 'font-bold text-pink-700' : isPast ? 'font-medium text-amber-800' : 'text-gray-500'
+                      }`}
+                    >
                       {formatCountdown(item)}
                     </p>
                   </div>
                 </div>
 
-                <div className="shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {isRoundBday ? (
                     <span className="inline-flex items-center gap-1 text-xs font-extrabold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-pink-100 text-pink-800 border border-pink-200 whitespace-nowrap">
                       🎁 {item.value}. Geb.
@@ -180,11 +414,35 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-white text-amber-800 border border-amber-200 whitespace-nowrap">
-                      🎂 wird {item.value}
+                      🎂 {isPast ? `wurde ${item.value}` : `wird ${item.value}`}
                     </span>
                   )}
+
+                  {item.whatsappPhone && (
+                    <button
+                      type="button"
+                      onClick={e => handleWhatsAppClick(e, item)}
+                      title={
+                        isToday
+                          ? `WhatsApp-Glückwunsch an ${item.name} senden`
+                          : isPast
+                          ? `Nachträglichen WhatsApp-Glückwunsch an ${item.name} vorbereiten`
+                          : `Ehrentag liegt noch in der Zukunft (${item.occurrenceDateLabel})`
+                      }
+                      className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                        isToday
+                          ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs'
+                          : isPast
+                          ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 opacity-80'
+                      }`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
-              </button>
+              </div>
+              </React.Fragment>
             );
           })}
         </div>

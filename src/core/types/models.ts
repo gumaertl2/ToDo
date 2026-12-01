@@ -1,4 +1,5 @@
 // src/core/types/models.ts
+// [2026-12-01] - SCHEMA: Optionales Feld 'celebrationTemplates' im User-Modell ergänzt (individuelle WhatsApp-Glückwunschtexte pro Vorstandsmitglied).
 // [2026-11-25] - SCHEMA: Optionale Ranglisten-Felder ('rankAdult', 'rankYouth' auf Helper und 'rankingCategory' auf Team) für die spielstärkebasierte Sortierung ergänzt.
 // [2026-10-24] - SCHEMA: Optionale Felder 'errorCount', 'hintCount' und 'rescueCount' zum 'ArcadeScore' für transparente Sudoku-Hall-of-Fame-Auswertung hinzugefügt.
 // [2026-10-23] - SCHEMA: 'ArcadeScore' für MAXBLOCK angepasst (Umbenennung von TETRIS, neue Felder level/lines, difficulty/timeInSeconds optional gemacht).
@@ -106,6 +107,12 @@ export interface UserPermissions {
   manageMitglieder?: boolean;
 }
 
+export interface CelebrationTemplates {
+  birthday?: string;
+  birthdayBelated?: string;
+  anniversary?: string;
+}
+
 export interface User extends BaseDocument {
   name: string;
   amt: string;
@@ -117,6 +124,7 @@ export interface User extends BaseDocument {
   permissions?: UserPermissions; 
   lastActivityAt?: number; 
   receiveBackupReminder?: boolean;
+  celebrationTemplates?: CelebrationTemplates;
 }
 
 export interface Team extends BaseDocument {

@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-FIX: Bei Deep-Link via focusedHelperId (z. B. aus dem Geburtstags-Widget im Dashboard) wird ein ausgeblendeter Mitgliedsstatus (z. B. PASSIV) automatisch eingeblendet und currentProfile.permissions.viewEhrungen berücksichtigt.
 // [2026-11-25] - UX-IMPROVEMENT: Klick-Zyklen für NAME (Vorname A-Z -> Nachname A-Z -> Rangliste) und GEBURT (01.01.-31.12. -> Ältester zuerst -> Aktuell/Anstehend) auf jeweils 3 direkte Schritte vereinfacht.
 // [2026-11-25] - UX-IMPROVEMENT: Doppelten "Nach Rangliste"-Button aus der Toolbar entfernt; Ranglisten-Sortierung direkt in den NAME-Spaltenkopf integriert (Vorname -> Nachname -> Rangliste) inkl. localStorage-Persistenz.
 // [2026-11-25] - FEATURE: Spalte "Rang" (sortierbar nach Erwachsene -> Jugend -> ohne Rang) sowie Button "Rangliste" (inkl. Copy-Paste-Import) integriert.
@@ -76,19 +77,31 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
   useEffect(() => { localStorage.setItem('papatodo_mitglieder_showParentInfo', String(showParentInfo)); }, [showParentInfo]);
 
   const currentMonth = new Date().getMonth() + 1;
-  
-  const hasSensitiveAccess = canManageMitglieder || !!user?.permissions?.viewEhrungen;
 
   const currentProfile = useMemo(() => {
     return roleProfiles.find(p => p.id === user?.roleProfileId) || 
            roleProfiles.find(p => p.name === 'Mitglied') || 
            { permissions: {} as any };
   }, [user, roleProfiles]);
+  
+  const hasSensitiveAccess = canManageMitglieder || !!user?.permissions?.viewEhrungen || !!currentProfile.permissions.viewEhrungen;
 
   const hasJugendAccess = canManageMitglieder || !!user?.permissions?.viewJugend || !!currentProfile.permissions.viewJugend;
 
   useEffect(() => {
     if (focusedHelperId) {
+      const targetHelper = helpers.find(h => h.id === focusedHelperId);
+      if (targetHelper) {
+        const targetStatus = (targetHelper.memberStatus || 'AKTIV') as 'AKTIV' | 'PASSIV' | 'JUGEND';
+        setStatusFilter(prev => {
+          if (prev.has(targetStatus)) return prev;
+          const next = new Set(prev);
+          next.add(targetStatus);
+          return next;
+        });
+        setSearchTerm('');
+      }
+
       setTimeout(() => {
         const rowElement = document.getElementById(`helper-row-${focusedHelperId}`);
         if (rowElement) {
@@ -99,9 +112,9 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
             setFocusedHelperId(null); 
           }, 2000);
         }
-      }, 100);
+      }, 150);
     }
-  }, [focusedHelperId, setFocusedHelperId]);
+  }, [focusedHelperId, setFocusedHelperId, helpers]);
 
   const getDaysUntilBirthday = (geburtsdatum?: string): number => {
     if (!geburtsdatum) return 9999;
