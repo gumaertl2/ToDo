@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-FEATURE: Konfigurierbare Zeiträume für Geburtstage (Default 7), Ehrungen (Default 30) und Rückblick (Default 3) im WelcomeDashboard (localStorage-persistiert) ergänzt.
 // [2026-12-01] - FEATURE: DashboardCelebrationsWidget für Berechtigte (viewEhrungen) oberhalb des Dashboard-Grids integriert.
 // [2026-11-26] - FEATURE: 1-Klick-Umschalter ("Nach Themen" vs. "Nach Datum") inkl. Option "Aufgaben separat / in Liste" (localStorage-persistiert) im Dashboard ergänzt.
 // [2026-10-18] - UX-FEATURE: Kompass-Zähler ("Termine", "Dienste", "fällige Aufgaben") im WelcomeDashboard als klickbare Smooth-Scroll-Sprungmarken zu den jeweiligen Kacheln ausgebaut (ideal für Mobile).
@@ -58,6 +59,24 @@ export const WelcomeDashboard: React.FC = () => {
     return saved !== null ? parseInt(saved, 10) : 14;
   });
 
+  const [birthdayLookahead, setBirthdayLookahead] = useState<number>(() => {
+    const saved = localStorage.getItem('dashboard_birthday_lookahead');
+    const parsed = saved !== null ? parseInt(saved, 10) : NaN;
+    return !isNaN(parsed) ? parsed : 7;
+  });
+
+  const [anniversaryLookahead, setAnniversaryLookahead] = useState<number>(() => {
+    const saved = localStorage.getItem('dashboard_anniversary_lookahead');
+    const parsed = saved !== null ? parseInt(saved, 10) : NaN;
+    return !isNaN(parsed) ? parsed : 30;
+  });
+
+  const [celebrationsLookback, setCelebrationsLookback] = useState<number>(() => {
+    const saved = localStorage.getItem('dashboard_celebrations_lookback');
+    const parsed = saved !== null ? parseInt(saved, 10) : NaN;
+    return !isNaN(parsed) ? parsed : 3;
+  });
+
   const [viewMode, setViewMode] = useState<'topics' | 'date'>(() => {
     try {
       return localStorage.getItem('papatodo_dashboard_view_mode') === 'date' ? 'date' : 'topics';
@@ -77,6 +96,9 @@ export const WelcomeDashboard: React.FC = () => {
   useEffect(() => { localStorage.setItem('dashboard_events_lookahead', eventsLookahead.toString()); }, [eventsLookahead]);
   useEffect(() => { localStorage.setItem('dashboard_services_lookahead', servicesLookahead.toString()); }, [servicesLookahead]);
   useEffect(() => { localStorage.setItem('dashboard_tasks_lookahead', tasksLookahead.toString()); }, [tasksLookahead]);
+  useEffect(() => { localStorage.setItem('dashboard_birthday_lookahead', birthdayLookahead.toString()); }, [birthdayLookahead]);
+  useEffect(() => { localStorage.setItem('dashboard_anniversary_lookahead', anniversaryLookahead.toString()); }, [anniversaryLookahead]);
+  useEffect(() => { localStorage.setItem('dashboard_celebrations_lookback', celebrationsLookback.toString()); }, [celebrationsLookback]);
   useEffect(() => {
     try { localStorage.setItem('papatodo_dashboard_view_mode', viewMode); } catch { /* ignore */ }
   }, [viewMode]);
@@ -117,7 +139,14 @@ export const WelcomeDashboard: React.FC = () => {
     upcomingSessions,
     pendingWhatsAppReminders,
     todayStart
-  } = useDashboardData(eventsLookahead, servicesLookahead, tasksLookahead);
+  } = useDashboardData(
+    eventsLookahead,
+    servicesLookahead,
+    tasksLookahead,
+    birthdayLookahead,
+    anniversaryLookahead,
+    celebrationsLookback
+  );
 
   const handleEditTask = (task: Task) => {
     setEditingItem(task);
@@ -222,9 +251,17 @@ export const WelcomeDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Geburtstage & Ehrungen (nur für Berechtigte & nur wenn aktuell etwas ansteht) */}
-        {canViewEhrungen && upcomingCelebrations.length > 0 && (
-          <DashboardCelebrationsWidget items={upcomingCelebrations} />
+        {/* Geburtstage & Ehrungen (nur für Berechtigte; blendet sich bei 0 Einträgen außerhalb des Edit-Modus von selbst aus) */}
+        {canViewEhrungen && (
+          <DashboardCelebrationsWidget
+            items={upcomingCelebrations}
+            birthdayLookahead={birthdayLookahead}
+            onBirthdayLookaheadChange={handleLookaheadChange(setBirthdayLookahead)}
+            anniversaryLookahead={anniversaryLookahead}
+            onAnniversaryLookaheadChange={handleLookaheadChange(setAnniversaryLookahead)}
+            celebrationsLookback={celebrationsLookback}
+            onCelebrationsLookbackChange={handleLookaheadChange(setCelebrationsLookback)}
+          />
         )}
 
         {/* DASHBOARD GRID */}

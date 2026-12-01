@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Vorlaufzeiten für Geburtstage (Default 7), Runde/Jubiläen (Default 30) und Rückblick (Default 3) frei konfigurierbar gemacht.
 // [2026-12-01] - UX-IMPROVEMENT: 3-Tage-Rückblick für nachträgliche Geburtstags-/Jubiläumswünsche sowie Handynummer-Erkennung (whatsappPhone) in useDashboardData ergänzt.
 // [2026-12-01] - FEATURE: Geburtstage (7 Tage) sowie runde Geburtstage & Vereinsjubiläen (30 Tage) für Berechtigte (viewEhrungen) im Dashboard ergänzt.
 // [2026-11-26] - UX-IMPROVEMENT: Location bei upcomingEvents für die Heim-/Auswärts-Kennzeichnung ("🏠 Heim" / "🚌 Auswärts") im Dashboard ergänzt.
@@ -29,7 +30,10 @@ const DEFAULT_ROUND_ANNIVERSARIES = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80];
 export const useDashboardData = (
   eventsLookahead: number,
   servicesLookahead: number,
-  tasksLookahead: number
+  tasksLookahead: number,
+  birthdayLookahead: number = 7,
+  anniversaryLookahead: number = 30,
+  celebrationsLookback: number = 3
 ) => {
   const { 
     user, 
@@ -505,16 +509,21 @@ export const useDashboardData = (
       return null;
     };
 
+    const safeLookback = Math.max(0, celebrationsLookback);
+    const safeBdayLookahead = Math.max(0, birthdayLookahead);
+    const safeAnnivLookahead = Math.max(0, anniversaryLookahead);
+    const maxForwardWindow = Math.max(safeBdayLookahead, safeAnnivLookahead);
+
     helpers.forEach(h => {
       const status = h.memberStatus || 'AKTIV';
       if (status === 'JUGEND' && !canViewJugend) return;
 
       const whatsappPhone = normalizeWhatsAppPhone(h.telefon);
 
-      const bday = computeOccurrenceInWindow(h.geburtsdatum, -3, 30);
+      const bday = computeOccurrenceInWindow(h.geburtsdatum, -safeLookback, maxForwardWindow);
       if (bday) {
         const isRound = roundBirthdays.includes(bday.value);
-        if (isRound && bday.daysUntil >= -3 && bday.daysUntil <= 30) {
+        if (isRound && bday.daysUntil >= -safeLookback && bday.daysUntil <= safeAnnivLookahead) {
           items.push({
             id: `r-bday-${h.id}-${bday.occurrenceYear}`,
             helperId: h.id,
@@ -527,7 +536,7 @@ export const useDashboardData = (
             occurrenceYear: bday.occurrenceYear,
             whatsappPhone
           });
-        } else if (!isRound && bday.daysUntil >= -3 && bday.daysUntil <= 7) {
+        } else if (!isRound && bday.daysUntil >= -safeLookback && bday.daysUntil <= safeBdayLookahead) {
           items.push({
             id: `bday-${h.id}-${bday.occurrenceYear}`,
             helperId: h.id,
@@ -543,7 +552,7 @@ export const useDashboardData = (
         }
       }
 
-      const anniv = computeOccurrenceInWindow(h.eintrittsdatum, -3, 30);
+      const anniv = computeOccurrenceInWindow(h.eintrittsdatum, -safeLookback, safeAnnivLookahead);
       if (anniv && roundAnniversaries.includes(anniv.value)) {
         items.push({
           id: `anniv-${h.id}-${anniv.occurrenceYear}`,
@@ -567,7 +576,7 @@ export const useDashboardData = (
     };
 
     return items.sort((a, b) => {
-      // Gruppen-Reihenfolge: 0 = Heute, 1 = Kommende (aufsteigend), 2 = Letzte 3 Tage (-1 vor -2 vor -3)
+      // Gruppen-Reihenfolge: 0 = Heute, 1 = Kommende (aufsteigend), 2 = Rückblick (-1 vor -2 vor -3)
       const groupA = a.daysUntil === 0 ? 0 : a.daysUntil > 0 ? 1 : 2;
       const groupB = b.daysUntil === 0 ? 0 : b.daysUntil > 0 ? 1 : 2;
       if (groupA !== groupB) return groupA - groupB;
@@ -578,7 +587,7 @@ export const useDashboardData = (
       if (kindPriority[a.kind] !== kindPriority[b.kind]) return kindPriority[a.kind] - kindPriority[b.kind];
       return a.name.localeCompare(b.name, 'de');
     });
-  }, [canViewEhrungen, canViewJugend, helpers, todayStart]);
+  }, [canViewEhrungen, canViewJugend, helpers, todayStart, birthdayLookahead, anniversaryLookahead, celebrationsLookback]);
 
   return {
     isAppUser,

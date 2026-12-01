@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-FEATURE: Alle drei Zeiträume (Geburtstage Default 7, Runde/Jubiläen Default 30, Rückblick Default 3) direkt im Untertitel (PC) und im Einstellungs-Panel (Mobile) variabel einstellbar gemacht.
 // [2026-12-01] - UX-IMPROVEMENT: Durchgehende "Bereits gewesen"-Trennlinie vor vergangenen Ehrentagen (3-Tage-Rückblick) analog zum Ehrungen-Reiter ergänzt.
 // [2026-12-01] - FEATURE: Poka-Yoke für WhatsApp-Glückwünsche (Zukunfts-Warnung & Vergangenheits-Hinweis mit automatischem "nachträglich"-Text) sowie benutzereigene Grußtext-Vorlagen (pro User in Firebase synchronisiert) ergänzt.
 // [2026-12-01] - UX-IMPROVEMENT: Klick auf jede Personenkarte springt direkt zu den Kontaktdaten in der Mitgliederliste; zusätzlich 1-Klick-WhatsApp-Glückwunschbutton (bei hinterlegter Handynummer) ergänzt.
@@ -13,9 +14,23 @@ import type { CelebrationTemplates } from '../../../core/types/models';
 
 interface DashboardCelebrationsWidgetProps {
   items: DashboardCelebrationItem[];
+  birthdayLookahead: number;
+  onBirthdayLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  anniversaryLookahead: number;
+  onAnniversaryLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  celebrationsLookback: number;
+  onCelebrationsLookbackChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetProps> = ({ items }) => {
+export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetProps> = ({
+  items,
+  birthdayLookahead,
+  onBirthdayLookaheadChange,
+  anniversaryLookahead,
+  onAnniversaryLookaheadChange,
+  celebrationsLookback,
+  onCelebrationsLookbackChange
+}) => {
   const navigate = useNavigate();
   const { user, users, updateUser, setFocusedHelperId } = useClubStore();
 
@@ -56,6 +71,7 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
   const [isEditingTemplates, setIsEditingTemplates] = useState(false);
   const [draftTemplates, setDraftTemplates] = useState<Required<CelebrationTemplates>>(loadEffectiveTemplates);
   const [isSavingTemplates, setIsSavingTemplates] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
 
   useEffect(() => {
     if (!isEditingTemplates) {
@@ -64,7 +80,7 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserRecord?.celebrationTemplates, senderFirstName, isEditingTemplates]);
 
-  if (!items || items.length === 0) return null;
+  if ((!items || items.length === 0) && !isEditingTemplates && !isInputFocused) return null;
 
   const toggleCollapsed = () => {
     const next = !isCollapsed;
@@ -203,9 +219,58 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 hidden sm:block">
-              Geburtstage (7 Tage) · Runde Geburtstage & Vereinsjubiläen (30 Tage) · 3 Tage Rückblick
-            </p>
+            <div className="hidden sm:flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-gray-500 mt-0.5">
+              <span className="inline-flex items-center gap-1">
+                Geburtstage
+                <span className="inline-flex items-center bg-white border border-pink-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Vorschau für normale Geburtstage in Tagen">
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={birthdayLookahead}
+                    onChange={onBirthdayLookaheadChange}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    className="w-8 text-center text-xs font-bold text-pink-700 outline-none bg-transparent"
+                  />
+                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
+                </span>
+              </span>
+              <span className="text-gray-300">·</span>
+              <span className="inline-flex items-center gap-1">
+                Runde & Jubiläen
+                <span className="inline-flex items-center bg-white border border-pink-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Vorschau für runde Geburtstage & Vereinsjubiläen in Tagen">
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={anniversaryLookahead}
+                    onChange={onAnniversaryLookaheadChange}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    className="w-9 text-center text-xs font-bold text-pink-700 outline-none bg-transparent"
+                  />
+                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
+                </span>
+              </span>
+              <span className="text-gray-300">·</span>
+              <span className="inline-flex items-center gap-1">
+                Rückblick
+                <span className="inline-flex items-center bg-white border border-amber-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Rückblick für nachträgliche Glückwünsche in Tagen (0 = aus)">
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    value={celebrationsLookback}
+                    onChange={onCelebrationsLookbackChange}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    className="w-8 text-center text-xs font-bold text-amber-700 outline-none bg-transparent"
+                  />
+                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -216,7 +281,7 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
               if (isCollapsed) setIsCollapsed(false);
               setIsEditingTemplates(prev => !prev);
             }}
-            title="Meinen persönlichen WhatsApp-Grußtext anpassen"
+            title="Zeiträume & persönlichen WhatsApp-Grußtext anpassen"
             className={`p-1 sm:p-1.5 rounded-lg border transition-colors cursor-pointer ${
               isEditingTemplates
                 ? 'bg-emerald-600 text-white border-emerald-700'
@@ -246,6 +311,51 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
 
       {isEditingTemplates && !isCollapsed && (
         <div className="p-3 sm:p-4 bg-emerald-50/50 border-b border-emerald-100 space-y-2.5">
+          <div className="sm:hidden pb-2.5 border-b border-emerald-100">
+            <p className="text-[11px] font-bold text-emerald-950 mb-1.5">Zeiträume (in Tagen)</p>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="bg-white border border-pink-200 rounded-lg px-2 py-1 flex flex-col">
+                <span className="text-[10px] font-bold text-gray-500">Geburtstage</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={birthdayLookahead}
+                  onChange={onBirthdayLookaheadChange}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  className="text-xs font-bold text-pink-700 outline-none bg-transparent mt-0.5"
+                />
+              </label>
+              <label className="bg-white border border-pink-200 rounded-lg px-2 py-1 flex flex-col">
+                <span className="text-[10px] font-bold text-gray-500">Ehrungen</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={anniversaryLookahead}
+                  onChange={onAnniversaryLookaheadChange}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  className="text-xs font-bold text-pink-700 outline-none bg-transparent mt-0.5"
+                />
+              </label>
+              <label className="bg-white border border-amber-200 rounded-lg px-2 py-1 flex flex-col">
+                <span className="text-[10px] font-bold text-gray-500">Rückblick</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="90"
+                  value={celebrationsLookback}
+                  onChange={onCelebrationsLookbackChange}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  className="text-xs font-bold text-amber-700 outline-none bg-transparent mt-0.5"
+                />
+              </label>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
@@ -317,6 +427,11 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
       )}
 
       {!isCollapsed && (
+        items.length === 0 ? (
+          <div className="p-4 text-center text-xs text-gray-500">
+            Keine Ehrentage im gewählten Zeitraum.
+          </div>
+        ) : (
         <div className={`p-2.5 sm:p-4 grid grid-cols-1 ${items.length > 1 ? 'md:grid-cols-2' : ''} gap-1.5 sm:gap-2.5`}>
           {items.map((item, idx) => {
             const isToday = item.daysUntil === 0;
@@ -446,6 +561,7 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
             );
           })}
         </div>
+        )
       )}
     </div>
   );
