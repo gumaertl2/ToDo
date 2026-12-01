@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-MOBILE: Kopfbereich (Titel + Aktions-Buttons in einer Zeile) und Tab-Reiter (Kurzlabels auf Smartphones) für maximale Übersichtlichkeit auf dem Handy optimiert.
 // [2026-12-01] - UX-IMPROVEMENT: Deep-Link Support für Tab-Navigation via location.state?.tab (z. B. direkter Sprung aus dem Dashboard in "Ehrungen & Jubiläen") ergänzt.
 // [2026-10-26] - UX-UPDATE: Standard-Tab beim Öffnen auf "mitglieder" gesetzt (damit Telefonnummern/Kontaktdaten auch für Admins sofort sichtbar sind) und Tab-Bezeichnung von "Mitglieder & Helfer" auf "Mitglieder" verkürzt.
 // [2026-07-23] - UX-CLEANUP: Domain-Language angepasst ("App-Nutzer" -> "Vorstand", "Gast" -> "Mitglied").
@@ -126,12 +127,12 @@ export const UsersView: React.FC = () => {
   };
 
   const availableTabs = [
-    { id: 'mitglieder', label: 'Mitglieder', show: true }, 
-    { id: 'teams', label: 'Teams & Gruppen', show: true }, 
-    { id: 'ehrungen', label: 'Ehrungen & Jubiläen', show: !!perms.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen },
+    { id: 'mitglieder', label: 'Mitglieder', shortLabel: 'Mitglieder', show: true }, 
+    { id: 'teams', label: 'Teams & Gruppen', shortLabel: 'Teams', show: true }, 
+    { id: 'ehrungen', label: 'Ehrungen & Jubiläen', shortLabel: 'Ehrungen', show: !!perms.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen },
     // CHIRURGISCHER EINGRIFF: 'App-Nutzer' zu 'Vorstand' geändert
-    { id: 'appusers', label: 'Vorstand', show: canManageAppUsers }, 
-    { id: 'rollen', label: 'Rollen & Ämter', show: canViewRoles },  
+    { id: 'appusers', label: 'Vorstand', shortLabel: 'Vorstand', show: canManageAppUsers }, 
+    { id: 'rollen', label: 'Rollen & Ämter', shortLabel: 'Rollen', show: canViewRoles },  
   ].filter(tab => tab.show);
 
   useEffect(() => {
@@ -144,36 +145,44 @@ export const UsersView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3">
+      <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3">
         {/* CHIRURGISCHER EINGRIFF: Überschrift angepasst */}
-        <h1 className="text-2xl font-bold text-gray-900 mb-2 sm:mb-0">Verein & Rechte</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Verein & Rechte</h1>
         
-        <div className="flex flex-wrap gap-2 sm:gap-3 justify-end">
+        <div className="flex items-center gap-1.5 sm:gap-3 justify-end shrink-0">
           {activeTab === 'mitglieder' && canManageMitglieder && (
             <>
-              <button onClick={() => setIsCsvModalOpen(true)} className="flex items-center px-3 py-1.5 text-sm bg-white text-gray-700 font-bold border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition">
-                <Upload className="w-4 h-4 mr-2 text-blue-600" /> CSV Import
+              <button onClick={() => setIsCsvModalOpen(true)} title="CSV Import" className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-white text-gray-700 font-bold border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition whitespace-nowrap">
+                <Upload className="w-4 h-4 sm:mr-2 text-blue-600" />
+                <span className="hidden sm:inline">CSV Import</span>
               </button>
-              <button onClick={() => openHelperEditor()} className="flex items-center px-3 py-1.5 text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition">
-                <UserPlus className="w-4 h-4 mr-2" /> Mitglied anlegen
+              <button onClick={() => openHelperEditor()} className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition whitespace-nowrap">
+                <UserPlus className="w-4 h-4 mr-1.5 sm:mr-2" />
+                <span className="sm:hidden">Neu</span>
+                <span className="hidden sm:inline">Mitglied anlegen</span>
               </button>
             </>
           )}
 
           {activeTab === 'teams' && canManageMitglieder && (
-            <button onClick={() => openTeamEditor()} className="flex items-center px-3 py-1.5 text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition">
-              <Users className="w-4 h-4 mr-2" /> Team anlegen
+            <button onClick={() => openTeamEditor()} className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition whitespace-nowrap">
+              <Users className="w-4 h-4 mr-1.5 sm:mr-2" />
+              <span className="sm:hidden">Neu</span>
+              <span className="hidden sm:inline">Team anlegen</span>
             </button>
           )}
 
           {activeTab === 'appusers' && canManageAppUsers && (
             <>
-              <button onClick={() => setIsMatrixModalOpen(true)} className="flex items-center px-3 py-1.5 text-sm bg-white text-gray-700 font-bold border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition">
-                <Lock className="w-4 h-4 mr-2 text-blue-600" /> Rechte-Matrix öffnen
+              <button onClick={() => setIsMatrixModalOpen(true)} title="Rechte-Matrix öffnen" className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-white text-gray-700 font-bold border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition whitespace-nowrap">
+                <Lock className="w-4 h-4 sm:mr-2 text-blue-600" />
+                <span className="hidden sm:inline">Rechte-Matrix öffnen</span>
               </button>
-              <button onClick={() => openUserEditor()} className="flex items-center px-3 py-1.5 text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition">
+              <button onClick={() => openUserEditor()} className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition whitespace-nowrap">
                 {/* CHIRURGISCHER EINGRIFF: Button Text angepasst */}
-                <UserPlus className="w-4 h-4 mr-2" /> Vorstand anlegen
+                <UserPlus className="w-4 h-4 mr-1.5 sm:mr-2" />
+                <span className="sm:hidden">Neu</span>
+                <span className="hidden sm:inline">Vorstand anlegen</span>
               </button>
             </>
           )}
@@ -182,8 +191,10 @@ export const UsersView: React.FC = () => {
             <>
               <button onClick={toggleAllGroups} className="flex items-center justify-center w-8 h-8 bg-white text-gray-700 border border-gray-300 font-mono font-bold text-sm rounded-lg hover:bg-gray-50 shadow-sm transition-colors" title="Alle Daueraufgaben ein-/ausblenden">+/-</button>
               {canManageAppUsers && (
-                <button onClick={() => openGroupEditor()} className="flex items-center px-3 py-1.5 text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition">
-                  <Tag className="w-4 h-4 mr-2" /> Rolle anlegen
+                <button onClick={() => openGroupEditor()} className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition whitespace-nowrap">
+                  <Tag className="w-4 h-4 mr-1.5 sm:mr-2" />
+                  <span className="sm:hidden">Neu</span>
+                  <span className="hidden sm:inline">Rolle anlegen</span>
                 </button>
               )}
             </>
@@ -191,14 +202,15 @@ export const UsersView: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex border-b border-gray-200 mb-3 overflow-x-auto text-sm">
+      <div className="flex border-b border-gray-200 mb-2 sm:mb-3 overflow-x-auto text-xs sm:text-sm">
         {availableTabs.map(tab => (
           <button 
             key={tab.id} 
             onClick={() => setActiveTab(tab.id as any)} 
-            className={`py-2 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            className={`py-2 px-2.5 sm:px-4 font-semibold sm:font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
-            {tab.label}
+            <span className="sm:hidden">{tab.shortLabel}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         ))}
       </div>

@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-MOBILE: Schlanke 1-Zeilen-Suchleiste mit ausklappbarem Filter-/Werkzeugbereich auf Smartphones; Überlauf beim Export-Button und Zeilenumbruch bei "Eltern-Info" behoben.
 // [2026-12-01] - UX-FIX: Bei Deep-Link via focusedHelperId (z. B. aus dem Geburtstags-Widget im Dashboard) wird ein ausgeblendeter Mitgliedsstatus (z. B. PASSIV) automatisch eingeblendet und currentProfile.permissions.viewEhrungen berücksichtigt.
 // [2026-11-25] - UX-IMPROVEMENT: Klick-Zyklen für NAME (Vorname A-Z -> Nachname A-Z -> Rangliste) und GEBURT (01.01.-31.12. -> Ältester zuerst -> Aktuell/Anstehend) auf jeweils 3 direkte Schritte vereinfacht.
 // [2026-11-25] - UX-IMPROVEMENT: Doppelten "Nach Rangliste"-Button aus der Toolbar entfernt; Ranglisten-Sortierung direkt in den NAME-Spaltenkopf integriert (Vorname -> Nachname -> Rangliste) inkl. localStorage-Persistenz.
@@ -71,6 +72,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
   const [selectedTeamFilter, setSelectedTeamFilter] = useState(() => localStorage.getItem('papatodo_mitglieder_selectedTeamFilter') || '');
   const [showParentInfo, setShowParentInfo] = useState(() => localStorage.getItem('papatodo_mitglieder_showParentInfo') === 'true');
   const [isRankingModalOpen, setIsRankingModalOpen] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   useEffect(() => { localStorage.setItem('papatodo_mitglieder_statusFilter', JSON.stringify(Array.from(statusFilter))); }, [statusFilter]);
   useEffect(() => { localStorage.setItem('papatodo_mitglieder_selectedTeamFilter', selectedTeamFilter); }, [selectedTeamFilter]);
@@ -426,9 +428,139 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`;
   };
 
+  const expectedDefaultStatuses = 1 + (hasSensitiveAccess ? 1 : 0) + (hasJugendAccess ? 1 : 0);
+  const activeVisibleStatuses =
+    (statusFilter.has('AKTIV') ? 1 : 0) +
+    (hasSensitiveAccess && statusFilter.has('PASSIV') ? 1 : 0) +
+    (hasJugendAccess && statusFilter.has('JUGEND') ? 1 : 0);
+  const hasActiveFilterHighlight = !!selectedTeamFilter || showParentInfo || activeVisibleStatuses !== expectedDefaultStatuses;
+
   return (
     <div className="flex flex-col h-full">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 m-3 bg-white p-2.5 rounded-xl border border-gray-200 shadow-sm shrink-0">
+      {/* KOMPAKTE MOBILE-LEISTE (< md) */}
+      <div className="md:hidden m-2 bg-white p-2 rounded-xl border border-gray-200 shadow-xs shrink-0 space-y-2">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Mitglied suchen..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-7 py-1.5 text-xs border border-gray-200 rounded-lg focus:border-blue-400 focus:ring-1 focus:ring-blue-100 outline-none transition-all"
+            />
+            {searchTerm && (
+              <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => setIsRankingModalOpen(true)}
+            className="flex items-center px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-xs border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap shrink-0"
+            title="Komplette Vereins-Rangliste ansehen oder aus click-TT importieren"
+          >
+            <Award className="w-3.5 h-3.5 mr-1 text-amber-600" />
+            Rangliste
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters(prev => !prev)}
+            title="Filter & Werkzeuge ein-/ausblenden"
+            className={`relative flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              showMobileFilters
+                ? 'bg-blue-600 text-white border-blue-700'
+                : hasActiveFilterHighlight
+                ? 'bg-blue-50 text-blue-700 border-blue-300'
+                : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filter</span>
+            {hasActiveFilterHighlight && !showMobileFilters && (
+              <span className="w-2 h-2 rounded-full bg-blue-600 ml-0.5" />
+            )}
+          </button>
+        </div>
+
+        {showMobileFilters && (
+          <div className="pt-2 border-t border-gray-100 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['AKTIV', 'PASSIV', 'JUGEND'] as const).map(status => {
+                if (status === 'PASSIV' && !hasSensitiveAccess) return null;
+                if (status === 'JUGEND' && !hasJugendAccess) return null;
+
+                const isActive = statusFilter.has(status);
+                const activeClass = isActive
+                  ? status === 'PASSIV'
+                    ? 'bg-gray-200 text-gray-700 border-gray-300 shadow-xs'
+                    : status === 'JUGEND'
+                    ? 'bg-purple-100 text-purple-700 border-purple-200 shadow-xs'
+                    : 'bg-green-100 text-green-700 border-green-200 shadow-xs'
+                  : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50';
+                return (
+                  <button
+                    key={status}
+                    onClick={() => setStatusFilter(prev => { const n = new Set(prev); if (n.has(status)) n.delete(status); else n.add(status); return n; })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors flex items-center whitespace-nowrap ${activeClass}`}
+                  >
+                    {status} {isActive && <span className="ml-1 text-[10px]">✓</span>}
+                  </button>
+                );
+              })}
+
+              {canManageMitglieder && teams.length > 0 && (
+                <div className="relative flex items-center flex-1 min-w-[130px]">
+                  <select
+                    value={selectedTeamFilter}
+                    onChange={(e) => setSelectedTeamFilter(e.target.value)}
+                    className={`w-full text-xs border rounded-lg outline-none transition-all py-1 pl-2.5 pr-7 appearance-none shadow-xs cursor-pointer ${
+                      selectedTeamFilter
+                        ? 'bg-blue-50 border-blue-300 text-blue-800 font-bold'
+                        : 'bg-white border-gray-200 text-gray-600'
+                    }`}
+                  >
+                    <option value="">Alle Teams...</option>
+                    {teams.map(t => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <Users className={`absolute right-2 w-3.5 h-3.5 pointer-events-none ${selectedTeamFilter ? 'text-blue-600' : 'text-gray-400'}`} />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-gray-100">
+              <button
+                onClick={() => setShowParentInfo(!showParentInfo)}
+                className={`flex items-center px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-xs border whitespace-nowrap ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
+                title="Eltern-Kontaktdaten ein-/ausblenden"
+              >
+                {showParentInfo ? <EyeOff className="w-3.5 h-3.5 mr-1.5" /> : <Eye className="w-3.5 h-3.5 mr-1.5" />}
+                Eltern-Info
+              </button>
+
+              {canManageMitglieder && (
+                <>
+                  <button onClick={handlePrintKorrektur} className="flex items-center px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg transition-colors shadow-xs whitespace-nowrap">
+                    <Printer className="w-3.5 h-3.5 mr-1.5" />
+                    Drucken
+                  </button>
+                  <button onClick={handleExportCSV} className="flex items-center px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-lg transition-colors shadow-xs whitespace-nowrap">
+                    <FileDown className="w-3.5 h-3.5 mr-1.5" />
+                    Export
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* DESKTOP-LEISTE (ab md) */}
+      <div className="hidden md:flex md:flex-row md:items-center justify-between gap-3 m-3 bg-white p-2.5 rounded-xl border border-gray-200 shadow-sm shrink-0">
         <div className="flex flex-wrap items-center gap-2 flex-1">
           <Filter className="w-4 h-4 text-gray-400 ml-1" />
           {(['AKTIV', 'PASSIV', 'JUGEND'] as const).map(status => {
@@ -438,14 +570,14 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
             const isActive = statusFilter.has(status);
             let activeClass = isActive ? (status === 'PASSIV' ? 'bg-gray-200 text-gray-700 border-gray-300 shadow-sm' : status === 'JUGEND' ? 'bg-purple-100 text-purple-700 border-purple-200 shadow-sm' : 'bg-green-100 text-green-700 border-green-200 shadow-sm') : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50';
             return (
-              <button key={status} onClick={() => setStatusFilter(prev => { const n = new Set(prev); if (n.has(status)) n.delete(status); else n.add(status); return n; })} className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center shadow-sm ${activeClass}`}>
+              <button key={status} onClick={() => setStatusFilter(prev => { const n = new Set(prev); if (n.has(status)) n.delete(status); else n.add(status); return n; })} className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center shadow-sm whitespace-nowrap ${activeClass}`}>
                 {status} {isActive && <span className="ml-1.5 text-[10px]">✓</span>}
               </button>
             );
           })}
 
           {canManageMitglieder && teams.length > 0 && (
-            <div className="relative ml-2 flex items-center">
+            <div className="relative ml-1 flex items-center">
               <select
                 value={selectedTeamFilter}
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
@@ -464,7 +596,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
             </div>
           )}
           
-          <div className="relative flex-1 max-w-xs ml-2">
+          <div className="relative flex-1 min-w-[160px] max-w-xs ml-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input 
               type="text" 
@@ -481,10 +613,10 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
           </div>
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setIsRankingModalOpen(true)}
-            className="flex items-center px-3 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-sm border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+            className="flex items-center px-3 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-sm border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap"
             title="Komplette Vereins-Rangliste ansehen oder aus click-TT importieren"
           >
             <Award className="w-3.5 h-3.5 mr-1.5 text-amber-600" />
@@ -493,7 +625,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
 
           <button 
             onClick={() => setShowParentInfo(!showParentInfo)} 
-            className={`flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm border ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
+            className={`flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm border whitespace-nowrap ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
             title="Eltern-Kontaktdaten ein-/ausblenden"
           >
             {showParentInfo ? <EyeOff className="w-3.5 h-3.5 mr-1.5" /> : <Eye className="w-3.5 h-3.5 mr-1.5" />}
@@ -502,11 +634,11 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
           
           {canManageMitglieder && (
             <>
-              <button onClick={handlePrintKorrektur} className="flex items-center px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg transition-colors shadow-sm">
+              <button onClick={handlePrintKorrektur} className="flex items-center px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg transition-colors shadow-sm whitespace-nowrap">
                 <Printer className="w-3.5 h-3.5 mr-1.5" />
                 Drucken
               </button>
-              <button onClick={handleExportCSV} className="flex items-center px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-lg transition-colors shadow-sm">
+              <button onClick={handleExportCSV} className="flex items-center px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-lg transition-colors shadow-sm whitespace-nowrap">
                 <FileDown className="w-3.5 h-3.5 mr-1.5" />
                 Export
               </button>
