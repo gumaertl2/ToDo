@@ -11,15 +11,16 @@ import { Cake, Gift, Award, ChevronDown, ChevronUp, ArrowRight, MessageCircle, E
 import { useClubStore } from '../../../store/useClubStore';
 import type { DashboardCelebrationItem } from '../hooks/useDashboardData';
 import type { CelebrationTemplates } from '../../../core/types/models';
+import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardCelebrationsWidgetProps {
   items: DashboardCelebrationItem[];
   birthdayLookahead: number;
-  onBirthdayLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBirthdayLookaheadChange: (val: number) => void;
   anniversaryLookahead: number;
-  onAnniversaryLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onAnniversaryLookaheadChange: (val: number) => void;
   celebrationsLookback: number;
-  onCelebrationsLookbackChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onCelebrationsLookbackChange: (val: number) => void;
 }
 
 export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetProps> = ({
@@ -222,53 +223,44 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
             <div className="hidden sm:flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-gray-500 mt-0.5">
               <span className="inline-flex items-center gap-1">
                 Geburtstage
-                <span className="inline-flex items-center bg-white border border-pink-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Vorschau für normale Geburtstage in Tagen">
-                  <input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={birthdayLookahead}
-                    onChange={onBirthdayLookaheadChange}
-                    onFocus={() => setIsInputFocused(true)}
-                    onBlur={() => setIsInputFocused(false)}
-                    className="w-8 text-center text-xs font-bold text-pink-700 outline-none bg-transparent"
-                  />
-                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
-                </span>
+                <DaysStepperInput
+                  value={birthdayLookahead}
+                  onValueChange={onBirthdayLookaheadChange}
+                  min={1}
+                  max={365}
+                  color="pink"
+                  size="xs"
+                  title="Vorschau für normale Geburtstage in Tagen"
+                  onActiveChange={setIsInputFocused}
+                />
               </span>
               <span className="text-gray-300">·</span>
               <span className="inline-flex items-center gap-1">
                 Runde & Jubiläen
-                <span className="inline-flex items-center bg-white border border-pink-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Vorschau für runde Geburtstage & Vereinsjubiläen in Tagen">
-                  <input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={anniversaryLookahead}
-                    onChange={onAnniversaryLookaheadChange}
-                    onFocus={() => setIsInputFocused(true)}
-                    onBlur={() => setIsInputFocused(false)}
-                    className="w-9 text-center text-xs font-bold text-pink-700 outline-none bg-transparent"
-                  />
-                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
-                </span>
+                <DaysStepperInput
+                  value={anniversaryLookahead}
+                  onValueChange={onAnniversaryLookaheadChange}
+                  min={1}
+                  max={365}
+                  color="pink"
+                  size="xs"
+                  title="Vorschau für runde Geburtstage & Vereinsjubiläen in Tagen"
+                  onActiveChange={setIsInputFocused}
+                />
               </span>
               <span className="text-gray-300">·</span>
               <span className="inline-flex items-center gap-1">
                 Rückblick
-                <span className="inline-flex items-center bg-white border border-amber-200 rounded-md px-1.5 py-0.5 shadow-2xs" title="Rückblick für nachträgliche Glückwünsche in Tagen (0 = aus)">
-                  <input
-                    type="number"
-                    min="0"
-                    max="90"
-                    value={celebrationsLookback}
-                    onChange={onCelebrationsLookbackChange}
-                    onFocus={() => setIsInputFocused(true)}
-                    onBlur={() => setIsInputFocused(false)}
-                    className="w-8 text-center text-xs font-bold text-amber-700 outline-none bg-transparent"
-                  />
-                  <span className="text-[9px] uppercase font-bold text-gray-400 ml-0.5">Tage</span>
-                </span>
+                <DaysStepperInput
+                  value={celebrationsLookback}
+                  onValueChange={onCelebrationsLookbackChange}
+                  min={0}
+                  max={90}
+                  color="amber"
+                  size="xs"
+                  title="Rückblick für nachträgliche Glückwünsche in Tagen (0 = aus)"
+                  onActiveChange={setIsInputFocused}
+                />
               </span>
             </div>
           </div>
@@ -312,47 +304,35 @@ export const DashboardCelebrationsWidget: React.FC<DashboardCelebrationsWidgetPr
       {isEditingTemplates && !isCollapsed && (
         <div className="p-3 sm:p-4 bg-emerald-50/50 border-b border-emerald-100 space-y-2.5">
           <div className="sm:hidden pb-2.5 border-b border-emerald-100">
-            <p className="text-[11px] font-bold text-emerald-950 mb-1.5">Zeiträume (in Tagen)</p>
-            <div className="grid grid-cols-3 gap-2">
-              <label className="bg-white border border-pink-200 rounded-lg px-2 py-1 flex flex-col">
-                <span className="text-[10px] font-bold text-gray-500">Geburtstage</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="365"
-                  value={birthdayLookahead}
-                  onChange={onBirthdayLookaheadChange}
-                  onFocus={() => setIsInputFocused(true)}
-                  onBlur={() => setIsInputFocused(false)}
-                  className="text-xs font-bold text-pink-700 outline-none bg-transparent mt-0.5"
-                />
-              </label>
-              <label className="bg-white border border-pink-200 rounded-lg px-2 py-1 flex flex-col">
-                <span className="text-[10px] font-bold text-gray-500">Ehrungen</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="365"
-                  value={anniversaryLookahead}
-                  onChange={onAnniversaryLookaheadChange}
-                  onFocus={() => setIsInputFocused(true)}
-                  onBlur={() => setIsInputFocused(false)}
-                  className="text-xs font-bold text-pink-700 outline-none bg-transparent mt-0.5"
-                />
-              </label>
-              <label className="bg-white border border-amber-200 rounded-lg px-2 py-1 flex flex-col">
-                <span className="text-[10px] font-bold text-gray-500">Rückblick</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="90"
-                  value={celebrationsLookback}
-                  onChange={onCelebrationsLookbackChange}
-                  onFocus={() => setIsInputFocused(true)}
-                  onBlur={() => setIsInputFocused(false)}
-                  className="text-xs font-bold text-amber-700 outline-none bg-transparent mt-0.5"
-                />
-              </label>
+            <p className="text-[11px] font-bold text-emerald-950 mb-1.5">Zeiträume (antippen für −/+)</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              <DaysStepperInput
+                value={birthdayLookahead}
+                onValueChange={onBirthdayLookaheadChange}
+                min={1}
+                max={365}
+                color="pink"
+                stackedLabel="Geburtstage"
+                onActiveChange={setIsInputFocused}
+              />
+              <DaysStepperInput
+                value={anniversaryLookahead}
+                onValueChange={onAnniversaryLookaheadChange}
+                min={1}
+                max={365}
+                color="pink"
+                stackedLabel="Ehrungen"
+                onActiveChange={setIsInputFocused}
+              />
+              <DaysStepperInput
+                value={celebrationsLookback}
+                onValueChange={onCelebrationsLookbackChange}
+                min={0}
+                max={90}
+                color="amber"
+                stackedLabel="Rückblick"
+                onActiveChange={setIsInputFocused}
+              />
             </div>
           </div>
 

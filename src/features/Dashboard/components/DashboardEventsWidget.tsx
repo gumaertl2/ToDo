@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für die Tage-Vorschau eingebunden.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol einheitlich auf "🚗 " umgestellt.
 // [2026-11-26] - UX-FIX: Heim-/Auswärts-Symbol ("🏠 " / "🚗 ") einheitlich wie im Kalender direkt vor den Titel verschoben statt extra Badge in der Kopfzeile.
 // [2026-11-26] - UX-UPGRADE: Badges ("🏓 Spiel" / "📅 Termin"), Heim-/Auswärts-Kennzeichnung ("🏠 Heim" / "🚌 Auswärts"), Heute-Highlight und dezenter linker Farbakzent.
@@ -6,10 +7,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, ChevronRight } from 'lucide-react';
+import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardEventsWidgetProps {
   eventsLookahead: number;
-  onLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onLookaheadChange: (val: number) => void;
   upcomingEvents: any[];
   formatDate: (ms: number) => string;
 }
@@ -29,15 +31,15 @@ export const DashboardEventsWidget: React.FC<DashboardEventsWidgetProps> = ({
           <h2 className="text-xl font-bold text-gray-900 flex items-center">
             <Calendar className="w-5 h-5 mr-2 text-blue-600" /> Vereinstermine
           </h2>
-          <div className="flex items-center ml-3 bg-white border border-gray-200 rounded-lg px-2 py-0.5 shadow-sm" title="Vorschau in Tagen">
-             <input 
-               type="number" min="1" max="365" 
-               value={eventsLookahead} 
-               onChange={onLookaheadChange} 
-               className="w-10 text-center text-sm font-bold text-blue-600 outline-none" 
-             />
-             <span className="text-[10px] uppercase font-bold text-gray-400 ml-1">Tage</span>
-          </div>
+          <DaysStepperInput
+            value={eventsLookahead}
+            onValueChange={onLookaheadChange}
+            min={1}
+            max={365}
+            color="blue"
+            title="Vorschau in Tagen"
+            className="ml-3"
+          />
         </div>
         <button onClick={() => navigate('/calendar')} className="text-sm font-medium text-blue-600 hover:text-blue-800 transition-colors">Zum Vereinskalender</button>
       </div>

@@ -1,13 +1,15 @@
+// [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für die Tage-Vorschau eingebunden.
 // [2026-10-12] - REFACTOR: ToDo-Kachel aus dem WelcomeDashboard in eigene Komponente ausgelagert.
 // src/features/Dashboard/components/DashboardTasksWidget.tsx
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, KanbanSquare, ListTodo, Check, Clock, AlertTriangle } from 'lucide-react';
 import type { Task } from '../../../core/types/models';
+import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardTasksWidgetProps {
   tasksLookahead: number;
-  onLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onLookaheadChange: (val: number) => void;
   totalOpenTasksCount: number;
   myTasks: Task[];
   onEditTask: (task: Task) => void;
@@ -46,15 +48,15 @@ export const DashboardTasksWidget: React.FC<DashboardTasksWidgetProps> = ({
               {totalOpenTasksCount} offen
             </span>
           </div>
-          <div className="flex items-center ml-auto bg-white border border-gray-200 rounded-lg px-2 py-0.5 shadow-sm" title="Vorschau in Tagen">
-             <input 
-               type="number" min="1" max="365" 
-               value={tasksLookahead} 
-               onChange={onLookaheadChange} 
-               className="w-10 text-center text-sm font-bold text-green-600 outline-none" 
-             />
-             <span className="text-[10px] uppercase font-bold text-gray-400 ml-1">Tage</span>
-          </div>
+          <DaysStepperInput
+            value={tasksLookahead}
+            onValueChange={onLookaheadChange}
+            min={1}
+            max={365}
+            color="green"
+            title="Vorschau in Tagen"
+            className="ml-auto"
+          />
         </div>
 
         <div className="flex items-center gap-2">

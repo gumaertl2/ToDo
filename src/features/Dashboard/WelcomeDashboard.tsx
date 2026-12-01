@@ -105,11 +105,6 @@ export const WelcomeDashboard: React.FC = () => {
   useEffect(() => {
     try { localStorage.setItem('papatodo_dashboard_timeline_tasks', String(includeTasksInTimeline)); } catch { /* ignore */ }
   }, [includeTasksInTimeline]);
-
-  const handleLookaheadChange = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value, 10);
-    setter(isNaN(val) ? 0 : val);
-  };
   
   const handleToggleServicesLookahead = () => {
     if (servicesLookahead === 365) {
@@ -256,11 +251,11 @@ export const WelcomeDashboard: React.FC = () => {
           <DashboardCelebrationsWidget
             items={upcomingCelebrations}
             birthdayLookahead={birthdayLookahead}
-            onBirthdayLookaheadChange={handleLookaheadChange(setBirthdayLookahead)}
+            onBirthdayLookaheadChange={setBirthdayLookahead}
             anniversaryLookahead={anniversaryLookahead}
-            onAnniversaryLookaheadChange={handleLookaheadChange(setAnniversaryLookahead)}
+            onAnniversaryLookaheadChange={setAnniversaryLookahead}
             celebrationsLookback={celebrationsLookback}
-            onCelebrationsLookbackChange={handleLookaheadChange(setCelebrationsLookback)}
+            onCelebrationsLookbackChange={setCelebrationsLookback}
           />
         )}
 
@@ -273,9 +268,9 @@ export const WelcomeDashboard: React.FC = () => {
                 includeTasks={includeTasksInTimeline}
                 onToggleIncludeTasks={setIncludeTasksInTimeline}
                 eventsLookahead={eventsLookahead}
-                onEventsLookaheadChange={handleLookaheadChange(setEventsLookahead)}
+                onEventsLookaheadChange={setEventsLookahead}
                 servicesLookahead={servicesLookahead}
-                onServicesLookaheadChange={handleLookaheadChange(setServicesLookahead)}
+                onServicesLookaheadChange={setServicesLookahead}
                 upcomingEvents={upcomingEvents}
                 upcomingServices={upcomingServices}
                 myLogisticsDuties={myLogisticsDuties}
@@ -291,7 +286,7 @@ export const WelcomeDashboard: React.FC = () => {
               <div ref={tasksSectionRef} className="lg:col-span-5 scroll-mt-4">
                 <DashboardTasksWidget
                   tasksLookahead={tasksLookahead}
-                  onLookaheadChange={handleLookaheadChange(setTasksLookahead)}
+                  onLookaheadChange={setTasksLookahead}
                   totalOpenTasksCount={totalOpenTasksCount}
                   myTasks={myTasks}
                   onEditTask={handleEditTask}
@@ -310,7 +305,7 @@ export const WelcomeDashboard: React.FC = () => {
               <div ref={eventsSectionRef} className="scroll-mt-4">
                 <DashboardEventsWidget 
                   eventsLookahead={eventsLookahead}
-                  onLookaheadChange={handleLookaheadChange(setEventsLookahead)}
+                  onLookaheadChange={setEventsLookahead}
                   upcomingEvents={upcomingEvents}
                   formatDate={formatDate}
                 />
@@ -319,7 +314,7 @@ export const WelcomeDashboard: React.FC = () => {
               <div ref={servicesSectionRef} className="scroll-mt-4">
                 <DashboardServicesWidget 
                   servicesLookahead={servicesLookahead}
-                  onLookaheadChange={handleLookaheadChange(setServicesLookahead)}
+                  onLookaheadChange={setServicesLookahead}
                   onToggleServicesLookahead={handleToggleServicesLookahead}
                   totalServicesCount={totalServicesCount}
                   upcomingServices={upcomingServices}
@@ -341,7 +336,7 @@ export const WelcomeDashboard: React.FC = () => {
               <div ref={tasksSectionRef} className="lg:col-span-5 scroll-mt-4">
                 <DashboardTasksWidget 
                   tasksLookahead={tasksLookahead}
-                  onLookaheadChange={handleLookaheadChange(setTasksLookahead)}
+                  onLookaheadChange={setTasksLookahead}
                   totalOpenTasksCount={totalOpenTasksCount}
                   myTasks={myTasks}
                   onEditTask={handleEditTask}

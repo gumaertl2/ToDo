@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für Termine & Dienste in der Datumsansicht eingebunden.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol einheitlich auf "🚗 " umgestellt.
 // [2026-11-26] - UX-FIX: Heim-/Auswärts-Symbol ("🏠 " / "🚗 ") einheitlich wie im Kalender direkt vor den Titel verschoben statt extra Badge.
 // [2026-11-26] - UX-IMPROVEMENT: Heim-/Auswärts-Kennzeichnung ("🏠 Heim" / "🚌 Auswärts") für Spiele in der Timeline ergänzt.
@@ -8,15 +9,16 @@ import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Coffee, CheckCircle2, Clock, ChevronRight, Layers } from 'lucide-react';
 import type { Task } from '../../../core/types/models';
+import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardChronologicalViewProps {
   isAppUser: boolean;
   includeTasks: boolean;
   onToggleIncludeTasks: (include: boolean) => void;
   eventsLookahead: number;
-  onEventsLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onEventsLookaheadChange: (val: number) => void;
   servicesLookahead: number;
-  onServicesLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onServicesLookaheadChange: (val: number) => void;
   upcomingEvents: any[];
   upcomingServices: any[];
   myLogisticsDuties: any[];
@@ -281,31 +283,25 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
       {/* STEUERLEISTE */}
       <div className="bg-white border border-gray-200 rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex items-center bg-blue-50 border border-blue-200 rounded-lg px-2 py-1" title="Vorschau Termine in Tagen">
-            <span className="font-bold text-blue-800 mr-1.5">Termine:</span>
-            <input
-              type="number"
-              min="1"
-              max="365"
-              value={eventsLookahead}
-              onChange={onEventsLookaheadChange}
-              className="w-10 text-center font-bold text-blue-700 bg-transparent outline-none"
-            />
-            <span className="text-[10px] uppercase font-bold text-blue-500 ml-0.5">Tage</span>
-          </div>
+          <DaysStepperInput
+            value={eventsLookahead}
+            onValueChange={onEventsLookaheadChange}
+            min={1}
+            max={365}
+            color="blue"
+            prefix="Termine:"
+            title="Vorschau Termine in Tagen"
+          />
 
-          <div className="flex items-center bg-purple-50 border border-purple-200 rounded-lg px-2 py-1" title="Vorschau Dienste in Tagen">
-            <span className="font-bold text-purple-800 mr-1.5">Dienste:</span>
-            <input
-              type="number"
-              min="1"
-              max="365"
-              value={servicesLookahead}
-              onChange={onServicesLookaheadChange}
-              className="w-10 text-center font-bold text-purple-700 bg-transparent outline-none"
-            />
-            <span className="text-[10px] uppercase font-bold text-purple-500 ml-0.5">Tage</span>
-          </div>
+          <DaysStepperInput
+            value={servicesLookahead}
+            onValueChange={onServicesLookaheadChange}
+            min={1}
+            max={365}
+            color="purple"
+            prefix="Dienste:"
+            title="Vorschau Dienste in Tagen"
+          />
         </div>
 
         {isAppUser && (

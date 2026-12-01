@@ -1,13 +1,15 @@
+// [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für die Tage-Vorschau eingebunden.
 // [2026-10-13] - UX-FIX: Kalender-Dienste und Logistik-Dienste in einer Liste zusammengeführt und strikt chronologisch sortiert.
 // [2026-10-12] - REFACTOR: "Meine Dienste" Kachel aus dem WelcomeDashboard in eine eigene Komponente ausgelagert.
 // src/features/Dashboard/components/DashboardServicesWidget.tsx
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Coffee, ArrowRight, ChevronRight } from 'lucide-react';
+import { DaysStepperInput } from '../../Shared/DaysStepperInput';
 
 interface DashboardServicesWidgetProps {
   servicesLookahead: number;
-  onLookaheadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onLookaheadChange: (val: number) => void;
   onToggleServicesLookahead: () => void;
   totalServicesCount: number;
   upcomingServices: any[];
@@ -49,15 +51,15 @@ export const DashboardServicesWidget: React.FC<DashboardServicesWidgetProps> = (
           <h2 className="text-xl font-bold text-gray-900 flex items-center">
             <Coffee className="w-5 h-5 mr-2 text-purple-600" /> Meine Dienste
           </h2>
-          <div className="flex items-center ml-3 bg-purple-50 border border-purple-200 rounded-lg px-2 py-0.5 shadow-sm" title="Vorschau in Tagen">
-             <input 
-               type="number" min="1" max="365" 
-               value={servicesLookahead} 
-               onChange={onLookaheadChange} 
-               className="w-10 text-center text-sm font-bold text-purple-600 bg-transparent outline-none" 
-             />
-             <span className="text-[10px] uppercase font-bold text-purple-400 ml-1">Tage</span>
-          </div>
+          <DaysStepperInput
+            value={servicesLookahead}
+            onValueChange={onLookaheadChange}
+            min={1}
+            max={365}
+            color="purple"
+            title="Vorschau in Tagen"
+            className="ml-3"
+          />
         </div>
         <button 
           onClick={onToggleServicesLookahead} 

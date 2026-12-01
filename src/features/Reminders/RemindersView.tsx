@@ -1,3 +1,4 @@
+// [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für den Historie-Rückblick in Tagen eingebunden.
 // [2026-10-18] - UX: Historie als An/Aus-Modus-Schalter mit konfigurierbarem Tage-Rückblick (analog zum WelcomeDashboard) und Farbwechsel (Blau = Offen, Amber = Historie) für "Meine | Verein" umgesetzt.
 // [2026-10-18] - UX: Zwei getrennte Schalter-Leisten zu einer einzigen, intuitiven 3er-Leiste ("Meine" | "Verein" | "Historie") zusammengeführt.
 // [2026-10-18] - FEAT: Umschalter "Offen" | "Verlauf" (Audit-Log für gesendete und verworfene Erinnerungen inkl. Wiederherstellen-Funktion) in RemindersView integriert.
@@ -22,6 +23,7 @@ import type { Task, CalendarEvent } from '../../core/types/models';
 import { useRemindersData } from './hooks/useRemindersData';
 import type { PendingReminderItem } from './hooks/useRemindersData';
 import { ReminderCard } from './components/ReminderCard';
+import { DaysStepperInput } from '../Shared/DaysStepperInput';
 
 export const RemindersView: React.FC = () => {
   const navigate = useNavigate();
@@ -117,9 +119,8 @@ export const RemindersView: React.FC = () => {
   const myCount = isHistoryMode ? myHistoryReminders.length : myReminders.length;
   const allCount = isHistoryMode ? allHistoryReminders.length : allPendingReminders.length;
 
-  const handleLookbackChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value, 10);
-    setHistoryLookbackDays(isNaN(val) ? 0 : val);
+  const handleLookbackValueChange = (val: number) => {
+    setHistoryLookbackDays(val);
     if (!isHistoryMode) {
       setActiveTab('history');
     }
@@ -223,24 +224,15 @@ export const RemindersView: React.FC = () => {
               Historie
             </button>
 
-            <div 
-              className={`flex items-center ml-1 bg-white border rounded-md px-2 py-1 shadow-2xs transition-colors ${
-                isHistoryMode ? 'border-amber-300' : 'border-gray-200'
-              }`} 
+            <DaysStepperInput
+              value={historyLookbackDays}
+              onValueChange={handleLookbackValueChange}
+              min={1}
+              max={365}
+              color={isHistoryMode ? 'amber' : 'neutral'}
               title="Zeitraum der Historie in Tagen (Rückblick)"
-            >
-              <input 
-                type="number" 
-                min="1" 
-                max="365" 
-                value={historyLookbackDays} 
-                onChange={handleLookbackChange} 
-                className={`w-10 text-center text-xs font-bold outline-none ${
-                  isHistoryMode ? 'text-amber-700' : 'text-gray-600'
-                }`} 
-              />
-              <span className="text-[10px] uppercase font-bold text-gray-400 ml-1">Tage</span>
-            </div>
+              className="ml-1 py-1"
+            />
           </div>
         </div>
       </div>
