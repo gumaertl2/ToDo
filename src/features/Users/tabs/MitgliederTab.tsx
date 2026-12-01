@@ -437,8 +437,8 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
 
   return (
     <div className="flex flex-col h-full">
-      {/* KOMPAKTE MOBILE-LEISTE (< md) */}
-      <div className="md:hidden m-2 bg-white p-2 rounded-xl border border-gray-200 shadow-xs shrink-0 space-y-2">
+      {/* KOMPAKTE MOBILE-/TABLET-LEISTE (< lg) */}
+      <div className="lg:hidden m-2 bg-white p-2 rounded-xl border border-gray-200 shadow-xs shrink-0 space-y-2">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -559,10 +559,10 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
         )}
       </div>
 
-      {/* DESKTOP-LEISTE (ab md) */}
-      <div className="hidden md:flex md:flex-row md:items-center justify-between gap-3 m-3 bg-white p-2.5 rounded-xl border border-gray-200 shadow-sm shrink-0">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <Filter className="w-4 h-4 text-gray-400 ml-1" />
+      {/* DESKTOP-LEISTE (ab lg – strikt einzeilig) */}
+      <div className="hidden lg:flex lg:flex-row lg:items-center justify-between gap-2 m-3 bg-white px-2.5 py-2 rounded-xl border border-gray-200 shadow-sm shrink-0">
+        <div className="flex items-center gap-1.5 xl:gap-2 flex-1 min-w-0">
+          <Filter className="w-4 h-4 text-gray-400 ml-0.5 shrink-0" />
           {(['AKTIV', 'PASSIV', 'JUGEND'] as const).map(status => {
             if (status === 'PASSIV' && !hasSensitiveAccess) return null;
             if (status === 'JUGEND' && !hasJugendAccess) return null;
@@ -570,18 +570,18 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
             const isActive = statusFilter.has(status);
             let activeClass = isActive ? (status === 'PASSIV' ? 'bg-gray-200 text-gray-700 border-gray-300 shadow-sm' : status === 'JUGEND' ? 'bg-purple-100 text-purple-700 border-purple-200 shadow-sm' : 'bg-green-100 text-green-700 border-green-200 shadow-sm') : 'bg-white border-gray-200 text-gray-400 hover:bg-gray-50';
             return (
-              <button key={status} onClick={() => setStatusFilter(prev => { const n = new Set(prev); if (n.has(status)) n.delete(status); else n.add(status); return n; })} className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center shadow-sm whitespace-nowrap ${activeClass}`}>
-                {status} {isActive && <span className="ml-1.5 text-[10px]">✓</span>}
+              <button key={status} onClick={() => setStatusFilter(prev => { const n = new Set(prev); if (n.has(status)) n.delete(status); else n.add(status); return n; })} className={`px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center shadow-sm whitespace-nowrap shrink-0 ${activeClass}`}>
+                {status} {isActive && <span className="ml-1 text-[10px]">✓</span>}
               </button>
             );
           })}
 
           {canManageMitglieder && teams.length > 0 && (
-            <div className="relative ml-1 flex items-center">
+            <div className="relative flex items-center shrink-0">
               <select
                 value={selectedTeamFilter}
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                className={`text-xs border rounded-lg outline-none transition-all py-1.5 pl-2 pr-8 appearance-none shadow-sm cursor-pointer ${
+                className={`max-w-[135px] xl:max-w-[170px] text-xs border rounded-lg outline-none transition-all py-1.5 pl-2 pr-7 appearance-none shadow-sm cursor-pointer truncate ${
                   selectedTeamFilter 
                     ? 'bg-blue-50 border-blue-300 text-blue-800 font-bold' 
                     : 'bg-white border-gray-200 text-gray-600'
@@ -592,18 +592,18 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
               </select>
-              <Users className={`absolute right-2.5 w-3.5 h-3.5 pointer-events-none ${selectedTeamFilter ? 'text-blue-600' : 'text-gray-400'}`} />
+              <Users className={`absolute right-2 w-3.5 h-3.5 pointer-events-none ${selectedTeamFilter ? 'text-blue-600' : 'text-gray-400'}`} />
             </div>
           )}
           
-          <div className="relative flex-1 min-w-[160px] max-w-xs ml-1">
+          <div className="relative flex-1 min-w-[100px] max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input 
               type="text" 
               placeholder="Suchen..." 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-8 py-1.5 text-xs border border-gray-200 rounded-lg focus:border-blue-400 focus:ring-1 focus:ring-blue-100 outline-none transition-all"
+              className="w-full pl-8 pr-7 py-1.5 text-xs border border-gray-200 rounded-lg focus:border-blue-400 focus:ring-1 focus:ring-blue-100 outline-none transition-all"
             />
             {searchTerm && (
               <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
@@ -613,33 +613,33 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
           </div>
         </div>
         
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
           <button
             onClick={() => setIsRankingModalOpen(true)}
-            className="flex items-center px-3 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-sm border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap"
+            className="flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-sm border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap"
             title="Komplette Vereins-Rangliste ansehen oder aus click-TT importieren"
           >
-            <Award className="w-3.5 h-3.5 mr-1.5 text-amber-600" />
+            <Award className="w-3.5 h-3.5 mr-1 xl:mr-1.5 text-amber-600" />
             Rangliste
           </button>
 
           <button 
             onClick={() => setShowParentInfo(!showParentInfo)} 
-            className={`flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm border whitespace-nowrap ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
+            className={`flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm border whitespace-nowrap ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
             title="Eltern-Kontaktdaten ein-/ausblenden"
           >
-            {showParentInfo ? <EyeOff className="w-3.5 h-3.5 mr-1.5" /> : <Eye className="w-3.5 h-3.5 mr-1.5" />}
+            {showParentInfo ? <EyeOff className="w-3.5 h-3.5 mr-1 xl:mr-1.5" /> : <Eye className="w-3.5 h-3.5 mr-1 xl:mr-1.5" />}
             Eltern-Info
           </button>
           
           {canManageMitglieder && (
             <>
-              <button onClick={handlePrintKorrektur} className="flex items-center px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg transition-colors shadow-sm whitespace-nowrap">
-                <Printer className="w-3.5 h-3.5 mr-1.5" />
+              <button onClick={handlePrintKorrektur} className="flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg transition-colors shadow-sm whitespace-nowrap">
+                <Printer className="w-3.5 h-3.5 mr-1 xl:mr-1.5" />
                 Drucken
               </button>
-              <button onClick={handleExportCSV} className="flex items-center px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-lg transition-colors shadow-sm whitespace-nowrap">
-                <FileDown className="w-3.5 h-3.5 mr-1.5" />
+              <button onClick={handleExportCSV} className="flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-lg transition-colors shadow-sm whitespace-nowrap">
+                <FileDown className="w-3.5 h-3.5 mr-1 xl:mr-1.5" />
                 Export
               </button>
             </>
