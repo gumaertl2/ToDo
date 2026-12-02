@@ -1,3 +1,4 @@
+// [2026-12-02] [10:58] - UX-IMPROVEMENT: Doppelte Karten bei gleichzeitigem eigenem Spiel und eigenem Fahr-/Betreuerdienst in der Datums-Timeline zu einer kombinierten Karte ("🏓 Spiel" + "☕ Dienst: Fahrer") zusammengeführt.
 // [2026-12-02] [10:37] - UX-FEATURE: 1-Klick-Schnellfilter (Termine / Dienste / Aufgaben) mit Reset-Chip für den Kompass-Sprung in der Datums-Timeline ergänzt.
 // [2026-12-01] - UX-REFACTOR: Ansichts-Steuerleiste in die gemeinsame Umschaltzeile ("Nach Themen | Nach Datum" + Einklapp-Optionen) im WelcomeDashboard zusammengeführt.
 // [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für Termine & Dienste in der Datumsansicht eingebunden.
@@ -44,6 +45,7 @@ interface TimelineEntry {
   location?: string;
   driverNames?: string;
   departureTime?: string;
+  myDutyRole?: string;
   onClick: () => void;
 }
 
@@ -86,6 +88,7 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
 
   const groupedTimeline = useMemo(() => {
     const items: TimelineEntry[] = [];
+    const aboMatchByKey = new Map<string, TimelineEntry>();
 
     // 1. Vereinstermine & Punktspiele
     upcomingEvents.forEach(ev => {
@@ -93,7 +96,7 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
       if (!ms) return;
       const dayMs = getDayStartMs(ms);
       const isMatch = !!ev.showInMatchPlan;
-      items.push({
+      const entry: TimelineEntry = {
         key: `ev-${ev.id}`,
         kind: isMatch ? 'MATCH' : 'EVENT',
         time: ms,
@@ -115,7 +118,11 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
             navigate('/calendar', { state: { openEventId: ev.id, targetDate: ev.time } });
           }
         }
-      });
+      };
+      items.push(entry);
+      if (ev.subId && ev.uid) {
+        aboMatchByKey.set(`${ev.subId}|${ev.uid}`, entry);
+      }
     });
 
     // 2. Kalender-Dienste
@@ -141,6 +148,13 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
     myLogisticsDuties.forEach(duty => {
       const ms = Number(duty.time || 0);
       if (!ms) return;
+      const existingMatch = duty.subId && duty.uid ? aboMatchByKey.get(`${duty.subId}|${duty.uid}`) : undefined;
+      if (existingMatch) {
+        existingMatch.myDutyRole = duty.role || 'Saison-Dienst';
+        existingMatch.driverNames = existingMatch.driverNames || duty.driverNames;
+        existingMatch.departureTime = existingMatch.departureTime || duty.departureTime;
+        return;
+      }
       const dayMs = getDayStartMs(ms);
       items.push({
         key: `log-${duty.id}`,
@@ -216,7 +230,7 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
 
     const filteredItems = items.filter(item => {
       if (activeFilter === 'EVENTS') return item.kind === 'MATCH' || item.kind === 'EVENT' || item.kind === 'SESSION';
-      if (activeFilter === 'SERVICES') return item.kind === 'SERVICE';
+      if (activeFilter === 'SERVICES') return item.kind === 'SERVICE' || !!item.myDutyRole;
       if (activeFilter === 'TASKS') return item.kind === 'TASK';
       return true;
     });
@@ -366,6 +380,12 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
                             {cfg.icon}
                             {cfg.label}
                           </span>
+                          {item.myDutyRole && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border bg-purple-100 text-purple-800 border-purple-200">
+                              <Coffee className="w-3 h-3" />
+                              Dienst: {item.myDutyRole}
+                            </span>
+                          )}
                           <span className="text-xs font-bold text-gray-500">{item.timeLabel}</span>
                           {item.subtitle && item.kind === 'SERVICE' && (
                             <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded">
