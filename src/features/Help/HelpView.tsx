@@ -1,3 +1,4 @@
+// [2026-12-02] [10:47] - DOCS-SYNC: Startseite ("Nach Themen | Nach Datum", Kompass-Schnellfilter, Geburtstags- & Ehrungs-Radar), persönliches Kalender-Abo ("Meine Einsätze") sowie Vereins-Rangliste im Handbuch ergänzt.
 // [2026-10-18] - UX-CLEANUP: Header auf einzeiligen, ruhigen Segmented-Switch (Alle | Spielbetrieb | Vorstand | Admin) umgestellt und bunte Rahmen-Kästchen im Inhaltsverzeichnis zugunsten einer ruhigen, einheitlichen Übersicht entfernt (No UI-Clutter).
 // [2026-10-18] - UX-REFACTOR: Handbuch in 3 Zielgruppen-Welten (Spielbetrieb, Abteilungsleitung, Administratoren) gegliedert. Alle organisatorischen Leitplanken zu 100% erhalten und neue Features ergänzt.
 // [2026-10-15] - UX-FIX: Handbuch um "Teil 9: Backup & Restore (Datensicherung & Testumgebung)" erweitert. Erklärt JSON-Export, 12-Uhr-Reminder, Restore-Modi (Merge/Wipe) und die E-Mail-Authentifizierungsbrücke.
@@ -222,6 +223,8 @@ export const HelpView: React.FC = () => {
               <li><strong>Vereinstermine & Umfragen:</strong> Welche offiziellen Sitzungen, Turniere oder Feste stehen an (inkl. direkter Zu-/Absage bei Abstimmungen)?</li>
               <li><strong>Dienste:</strong> Bin ich für den Hallendienst, einen Fahrdienst oder die Getränkeversorgung eingeteilt?</li>
               <li><strong>ToDos (für Vorstände & Orga):</strong> Welche meiner Aufgaben aus Sitzungen sind aktuell fällig?</li>
+              <li><strong>Ansicht „Nach Themen | Nach Datum“ & Kompass-Schnellfilter:</strong> Sie können Ihre Startseite wahlweise nach Themenblöcken oder als chronologische Tages-Liste anzeigen lassen. Ein Klick auf die Zähler oben im Begrüßungssatz (<em>Termine</em>, <em>Dienste</em>, <em>fällige Aufgaben</em>) springt direkt zum Bereich bzw. filtert die Datums-Liste sofort auf die gewünschte Kategorie.</li>
+              <li><strong>Geburtstage & Ehrungen (für Berechtigte):</strong> Vorstandsmitglieder mit dem Recht <em>Ehrungen sehen</em> erhalten bei anstehenden Geburtstagen und Vereinsjubiläen automatisch einen Hinweis – inklusive direktem Sprung zu den Kontaktdaten sowie persönlichem 1-Klick-WhatsApp-Grußtext (mit Schutz vor verfrühten Glückwünschen und automatischem „nachträglich“-Modus).</li>
             </ul>
 
             <div className="bg-indigo-50 border border-indigo-100 p-5 rounded-lg mb-6">
@@ -280,8 +283,9 @@ export const HelpView: React.FC = () => {
             <p className="text-sm mb-4">In der <strong>Dienste-Listenansicht</strong> steht Vorständen und Mannschaftsführern ein schnelles <em>Admin-Cockpit</em> zur Verfügung: Betreuer, Fahrer und Abfahrtszeiten können direkt in der Tabellenzeile zugewiesen werden, ohne jeden Termin einzeln öffnen zu müssen.</p>
 
             <div className="bg-purple-50 border border-purple-100 p-5 rounded-lg">
-              <h4 className="font-bold text-purple-900 mb-2">Die öffentliche Kalenderfreigabe</h4>
-              <p className="text-sm text-purple-800">Um wiederkehrende Rückfragen zu Terminen zu vermeiden, nutzen Sie das "Teilen"-Symbol oben rechts im Kalender. Dies generiert einen schreibgeschützten Link, der in WhatsApp-Gruppen oder auf der Vereins-Webseite eingebunden werden kann – ganz ohne App-Login.</p>
+              <h4 className="font-bold text-purple-900 mb-2">Kalender-Abo (inkl. „Meine Einsätze“) & Öffentliche Freigabe</h4>
+              <p className="text-sm text-purple-800 mb-2">Über <strong>Kalender abonnieren</strong> binden Sie ausgewählte Kalender-Kategorien oder gezielt nur Ihre persönlichen Spiel-, Fahr- und Hallendienste (Filter <strong>⭐ Meine Einsätze</strong>) live in Ihren Smartphone-Kalender (Apple Kalender, Google, Outlook) ein.</p>
+              <p className="text-sm text-purple-800">Um wiederkehrende Rückfragen zu Terminen zu vermeiden, generiert das "Teilen"-Symbol zudem einen schreibgeschützten Link für WhatsApp-Gruppen oder die Vereins-Webseite – ganz ohne App-Login.</p>
             </div>
           </HelpSection>
 
@@ -449,7 +453,7 @@ export const HelpView: React.FC = () => {
           <HelpSection id="security" title="Teil 8: Sicherheit, Rechte & Berechtigungs-Matrix" icon={Lock} audience="admin">
             <p className="font-bold text-lg mb-4 text-blue-900">Wofür ist das da? Zur Steuerung der Zugriffsrechte, Pflege des Vereins-Adressbuchs und Einhaltung des Datenschutzes (DSGVO & Jugendschutz).</p>
 
-            <p className="mb-4 text-sm leading-relaxed">Im Menü <strong>User & Gruppen</strong> (Bereich <em>Verein & Rechte</em>) verwalten Administratoren die Vereinsstruktur über fünf klar getrennte Reiter: <strong>Mitglieder & Helfer</strong> (Adressbuch & CSV-Import), <strong>Teams & Gruppen</strong> (Mannschaften, Stammkader & Heimhallen), <strong>Ehrungen & Jubiläen</strong>, <strong>Vorstand</strong> (aktive App-Verantwortliche) sowie <strong>Rollen & Ämter</strong>.</p>
+            <p className="mb-4 text-sm leading-relaxed">Im Menü <strong>User & Gruppen</strong> (Bereich <em>Verein & Rechte</em>) verwalten Administratoren die Vereinsstruktur über fünf klar getrennte Reiter: <strong>Mitglieder</strong> (Adressbuch, In-App-Rangliste für Erwachsene & Jugend inkl. Copy-&-Paste-Import aus click-TT sowie CSV-Import), <strong>Teams & Gruppen</strong> (Mannschaften, Stammkader & Heimhallen), <strong>Ehrungen & Jubiläen</strong> (sortierbar nach <em>Nächste zuerst</em> oder Kalenderjahr), <strong>Vorstand</strong> (aktive App-Verantwortliche) sowie <strong>Rollen & Ämter</strong>.</p>
 
             <div className="bg-blue-50 border border-blue-100 p-5 rounded-lg mb-6">
               <h4 className="font-bold text-blue-900 mb-2">Die Berechtigungs-Matrix (Rollen-Profile)</h4>

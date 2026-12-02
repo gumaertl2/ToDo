@@ -1,3 +1,4 @@
+// [2026-12-02] [10:38] - UX-FEATURE: Kompass-Links ("Termine", "Dienste", "fällige Aufgaben") steuern im Modus "Nach Datum" einen 1-Klick-Schnellfilter auf der Timeline (inkl. Singular/Plural-Feinschliff).
 // [2026-12-01] - UX-IMPROVEMENT: Umschalter "Nach Themen | Nach Datum" aus dem Begrüßungs-Header direkt über den Termin-/Timeline-Bereich verschoben und Datums-Optionen hinter einem kompakten Einstellungs-Button gebündelt.
 // [2026-12-01] - UX-FEATURE: Konfigurierbare Zeiträume für Geburtstage (Default 7), Ehrungen (Default 30) und Rückblick (Default 3) im WelcomeDashboard (localStorage-persistiert) ergänzt.
 // [2026-12-01] - FEATURE: DashboardCelebrationsWidget für Berechtigte (viewEhrungen) oberhalb des Dashboard-Grids integriert.
@@ -26,6 +27,7 @@ import { DashboardServicesWidget } from './components/DashboardServicesWidget';
 import { DashboardSessionsWidget } from './components/DashboardSessionsWidget';
 import { DashboardTasksWidget } from './components/DashboardTasksWidget';
 import { DashboardChronologicalView } from './components/DashboardChronologicalView';
+import type { TimelineQuickFilter } from './components/DashboardChronologicalView';
 import { DashboardCelebrationsWidget } from './components/DashboardCelebrationsWidget';
 
 export const WelcomeDashboard: React.FC = () => {
@@ -96,6 +98,26 @@ export const WelcomeDashboard: React.FC = () => {
   });
 
   const [showTimelineSettings, setShowTimelineSettings] = useState<boolean>(false);
+  const [timelineFilter, setTimelineFilter] = useState<TimelineQuickFilter>('ALL');
+
+  const handleCompassJump = (target: 'EVENTS' | 'SERVICES' | 'TASKS') => {
+    if (viewMode === 'topics') {
+      if (target === 'EVENTS') scrollToSection(eventsSectionRef);
+      else if (target === 'SERVICES') scrollToSection(servicesSectionRef);
+      else scrollToSection(tasksSectionRef);
+      return;
+    }
+
+    // Modus "Nach Datum"
+    if (target === 'TASKS' && !includeTasksInTimeline) {
+      setTimelineFilter('ALL');
+      scrollToSection(tasksSectionRef);
+      return;
+    }
+
+    setTimelineFilter(prev => (prev === target ? 'ALL' : target));
+    scrollToSection(eventsSectionRef);
+  };
 
   useEffect(() => { localStorage.setItem('dashboard_events_lookahead', eventsLookahead.toString()); }, [eventsLookahead]);
   useEffect(() => { localStorage.setItem('dashboard_services_lookahead', servicesLookahead.toString()); }, [servicesLookahead]);
@@ -105,10 +127,12 @@ export const WelcomeDashboard: React.FC = () => {
   useEffect(() => { localStorage.setItem('dashboard_celebrations_lookback', celebrationsLookback.toString()); }, [celebrationsLookback]);
   useEffect(() => {
     try { localStorage.setItem('papatodo_dashboard_view_mode', viewMode); } catch { /* ignore */ }
+    if (viewMode === 'topics') setTimelineFilter('ALL');
   }, [viewMode]);
   useEffect(() => {
     try { localStorage.setItem('papatodo_dashboard_timeline_tasks', String(includeTasksInTimeline)); } catch { /* ignore */ }
-  }, [includeTasksInTimeline]);
+    if (!includeTasksInTimeline && timelineFilter === 'TASKS') setTimelineFilter('ALL');
+  }, [includeTasksInTimeline, timelineFilter]);
   
   const handleToggleServicesLookahead = () => {
     if (servicesLookahead === 365) {
@@ -261,28 +285,43 @@ export const WelcomeDashboard: React.FC = () => {
             Hier ist dein Kompass. In deinem eingestellten Zeitraum stehen{' '}
             <button
               type="button"
-              onClick={() => scrollToSection(eventsSectionRef)}
-              className="font-bold text-blue-600 underline decoration-blue-300 underline-offset-4 hover:text-blue-800 hover:decoration-blue-600 transition-colors cursor-pointer"
+              onClick={() => handleCompassJump('EVENTS')}
+              title={viewMode === 'date' ? 'Klicken zum Filtern auf Termine & Spiele' : 'Zu deinen Terminen springen'}
+              className={`font-bold transition-all cursor-pointer ${
+                viewMode === 'date' && timelineFilter === 'EVENTS'
+                  ? 'bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-md ring-1 ring-blue-300'
+                  : 'text-blue-600 underline decoration-blue-300 underline-offset-4 hover:text-blue-800 hover:decoration-blue-600'
+              }`}
             >
-              {upcomingEvents.length} Termine
+              {upcomingEvents.length} {upcomingEvents.length === 1 ? 'Termin' : 'Termine'}
             </button>
             {isAppUser ? (
               <>
                 ,{' '}
                 <button
                   type="button"
-                  onClick={() => scrollToSection(servicesSectionRef)}
-                  className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
+                  onClick={() => handleCompassJump('SERVICES')}
+                  title={viewMode === 'date' ? 'Klicken zum Filtern auf deine Dienste' : 'Zu deinen Diensten springen'}
+                  className={`font-bold transition-all cursor-pointer ${
+                    viewMode === 'date' && timelineFilter === 'SERVICES'
+                      ? 'bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded-md ring-1 ring-purple-300'
+                      : 'text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600'
+                  }`}
                 >
-                  {totalServicesCount} Dienste
+                  {totalServicesCount} {totalServicesCount === 1 ? 'Dienst' : 'Dienste'}
                 </button>{' '}
                 und{' '}
                 <button
                   type="button"
-                  onClick={() => scrollToSection(tasksSectionRef)}
-                  className="font-bold text-red-600 underline decoration-red-300 underline-offset-4 hover:text-red-800 hover:decoration-red-600 transition-colors cursor-pointer"
+                  onClick={() => handleCompassJump('TASKS')}
+                  title={viewMode === 'date' && includeTasksInTimeline ? 'Klicken zum Filtern auf fällige Aufgaben' : 'Zu deinen Aufgaben springen'}
+                  className={`font-bold transition-all cursor-pointer ${
+                    viewMode === 'date' && includeTasksInTimeline && timelineFilter === 'TASKS'
+                      ? 'bg-red-100 text-red-800 px-1.5 py-0.5 rounded-md ring-1 ring-red-300'
+                      : 'text-red-600 underline decoration-red-300 underline-offset-4 hover:text-red-800 hover:decoration-red-600'
+                  }`}
                 >
-                  {myTasks.length} fällige Aufgaben
+                  {myTasks.length} {myTasks.length === 1 ? 'fällige Aufgabe' : 'fällige Aufgaben'}
                 </button>{' '}
                 für dich an.
               </>
@@ -291,10 +330,15 @@ export const WelcomeDashboard: React.FC = () => {
                 {' '}und{' '}
                 <button
                   type="button"
-                  onClick={() => scrollToSection(servicesSectionRef)}
-                  className="font-bold text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600 transition-colors cursor-pointer"
+                  onClick={() => handleCompassJump('SERVICES')}
+                  title={viewMode === 'date' ? 'Klicken zum Filtern auf deine Dienste' : 'Zu deinen Diensten springen'}
+                  className={`font-bold transition-all cursor-pointer ${
+                    viewMode === 'date' && timelineFilter === 'SERVICES'
+                      ? 'bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded-md ring-1 ring-purple-300'
+                      : 'text-purple-600 underline decoration-purple-300 underline-offset-4 hover:text-purple-800 hover:decoration-purple-600'
+                  }`}
                 >
-                  {totalServicesCount} Dienste
+                  {totalServicesCount} {totalServicesCount === 1 ? 'Dienst' : 'Dienste'}
                 </button>{' '}
                 für dich an.
               </>
@@ -345,6 +389,8 @@ export const WelcomeDashboard: React.FC = () => {
               <DashboardChronologicalView
                 isAppUser={isAppUser}
                 includeTasks={includeTasksInTimeline}
+                activeFilter={timelineFilter}
+                onClearFilter={() => setTimelineFilter('ALL')}
                 upcomingEvents={upcomingEvents}
                 upcomingServices={upcomingServices}
                 myLogisticsDuties={myLogisticsDuties}

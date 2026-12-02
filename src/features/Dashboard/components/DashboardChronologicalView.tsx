@@ -1,3 +1,4 @@
+// [2026-12-02] [10:37] - UX-FEATURE: 1-Klick-Schnellfilter (Termine / Dienste / Aufgaben) mit Reset-Chip für den Kompass-Sprung in der Datums-Timeline ergänzt.
 // [2026-12-01] - UX-REFACTOR: Ansichts-Steuerleiste in die gemeinsame Umschaltzeile ("Nach Themen | Nach Datum" + Einklapp-Optionen) im WelcomeDashboard zusammengeführt.
 // [2026-12-01] - UX-IMPROVEMENT: Einheitliches DaysStepperInput-Feld (Variante A) für Termine & Dienste in der Datumsansicht eingebunden.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol einheitlich auf "🚗 " umgestellt.
@@ -8,12 +9,16 @@
 // src/features/Dashboard/components/DashboardChronologicalView.tsx
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Coffee, CheckCircle2, Clock, ChevronRight } from 'lucide-react';
+import { Calendar, Coffee, CheckCircle2, Clock, ChevronRight, X } from 'lucide-react';
 import type { Task } from '../../../core/types/models';
+
+export type TimelineQuickFilter = 'ALL' | 'EVENTS' | 'SERVICES' | 'TASKS';
 
 interface DashboardChronologicalViewProps {
   isAppUser: boolean;
   includeTasks: boolean;
+  activeFilter?: TimelineQuickFilter;
+  onClearFilter?: () => void;
   upcomingEvents: any[];
   upcomingServices: any[];
   myLogisticsDuties: any[];
@@ -67,6 +72,8 @@ const formatTimeOnly = (ms: number): string => {
 export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProps> = ({
   isAppUser,
   includeTasks,
+  activeFilter = 'ALL',
+  onClearFilter,
   upcomingEvents,
   upcomingServices,
   myLogisticsDuties,
@@ -207,10 +214,17 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
       return a.time - b.time;
     });
 
+    const filteredItems = items.filter(item => {
+      if (activeFilter === 'EVENTS') return item.kind === 'MATCH' || item.kind === 'EVENT' || item.kind === 'SESSION';
+      if (activeFilter === 'SERVICES') return item.kind === 'SERVICE';
+      if (activeFilter === 'TASKS') return item.kind === 'TASK';
+      return true;
+    });
+
     const groups: { key: string; label: string; isOverdue: boolean; isToday: boolean; items: TimelineEntry[] }[] = [];
     const groupMap = new Map<string, (typeof groups)[number]>();
 
-    items.forEach(item => {
+    filteredItems.forEach(item => {
       let grp = groupMap.get(item.dayKey);
       if (!grp) {
         grp = {
@@ -235,6 +249,7 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
     myTasks,
     isAppUser,
     includeTasks,
+    activeFilter,
     todayStart,
     navigate,
     onEditTask
@@ -268,8 +283,42 @@ export const DashboardChronologicalView: React.FC<DashboardChronologicalViewProp
     }
   };
 
+  const filterBannerMeta: Record<Exclude<TimelineQuickFilter, 'ALL'>, { label: string; classes: string; btnClasses: string }> = {
+    EVENTS: {
+      label: 'Gefiltert: Nur Termine & Spiele',
+      classes: 'bg-blue-50 border-blue-200 text-blue-800',
+      btnClasses: 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100'
+    },
+    SERVICES: {
+      label: 'Gefiltert: Nur deine Dienste',
+      classes: 'bg-purple-50 border-purple-200 text-purple-800',
+      btnClasses: 'bg-white text-purple-700 border-purple-200 hover:bg-purple-100'
+    },
+    TASKS: {
+      label: 'Gefiltert: Nur fällige Aufgaben',
+      classes: 'bg-red-50 border-red-200 text-red-800',
+      btnClasses: 'bg-white text-red-700 border-red-200 hover:bg-red-100'
+    }
+  };
+
   return (
     <section className="space-y-4">
+      {activeFilter !== 'ALL' && (
+        <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold shadow-2xs ${filterBannerMeta[activeFilter].classes}`}>
+          <span>{filterBannerMeta[activeFilter].label}</span>
+          {onClearFilter && (
+            <button
+              type="button"
+              onClick={onClearFilter}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${filterBannerMeta[activeFilter].btnClasses}`}
+            >
+              <X className="w-3.5 h-3.5" />
+              Alle zeigen
+            </button>
+          )}
+        </div>
+      )}
+
       {/* TIMELINE */}
       {groupedTimeline.length === 0 ? (
         <div className="bg-white border border-gray-200 p-8 rounded-xl text-center text-gray-500 text-sm">
