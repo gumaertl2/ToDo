@@ -1,3 +1,4 @@
+// [2026-12-02] [10:17] - UX/MOBILE-FIX: Horizontales Verrutschen und Dropdown-Abschneiden (overflow-hidden & min-w-[600px]) in der mobilen Dienste-/Saison-Ansicht behoben.
 // [2026-10-18] - UX-FEATURE: Persönliche Einteilungen in der Dienste-Ansicht visuell hervorgehoben (smaragdgrüne Datums-Kopfzeile, sanft grüne Zeilenhinterlegung und Symbol hinter dem Titel).
 // [2026-10-16] - UX-FIX: Im eingebetteten Team-Modus (ignoreYearFilter) wird der globale localStorage-Filter ignoriert, damit alle Saisonspiele des Teams garantiert sichtbar bleiben.
 // [2026-10-15] - BUGFIX: Filter-Bleed behoben. 'dienstFilters' (aus localStorage) wird nun strikt nur noch angewendet, wenn currentView === 'dienste' ist, damit normale Termine nicht ausgeblendet werden.
@@ -366,28 +367,40 @@ export const CalendarListView: React.FC<CalendarListViewProps> = ({
           let tdBorder = "border-b border-gray-100";
           let leftBorderStyle: React.CSSProperties = {};
           
+          let mobileTitleRightBorder = "";
           if (showDateHeaders) {
              firstTdClass = "border-l-[4px] ";
              leftBorderStyle = { borderLeftColor: e.color || '#3b82f6' };
              lastTdClass = hasMyAssignmentToday ? "border-r border-emerald-200" : "border-r border-gray-200";
+             mobileTitleRightBorder = hasMyAssignmentToday
+               ? "border-r lg:border-r-0 border-emerald-200"
+               : "border-r lg:border-r-0 border-gray-200";
              
              if (isLast) {
                 rowClasses += " shadow-[0_2px_4px_rgba(0,0,0,0.03)]";
                 firstTdClass += " rounded-bl-xl";
                 lastTdClass += " rounded-br-xl";
+                mobileTitleRightBorder += " rounded-br-xl lg:rounded-br-none";
                 tdBorder = hasMyAssignmentToday ? "border-b border-emerald-200" : "border-b border-gray-200"; 
              }
           }
 
           tableRows.push(
              <tr key={e.id} data-is-future-row={dataIsFutureRow} className={rowClasses} onClick={() => onSelectEvent(e)}>
-                <td className={`py-3 px-4 text-gray-900 font-medium whitespace-nowrap align-top lg:align-middle w-12 ${tdBorder} ${firstTdClass}`} style={leftBorderStyle}>
+                <td className={`py-2.5 sm:py-3 px-2 sm:px-4 text-xs sm:text-sm text-gray-900 font-medium whitespace-nowrap align-top lg:align-middle w-9 sm:w-12 ${tdBorder} ${firstTdClass}`} style={leftBorderStyle}>
                    {kw}
                 </td>
                 
-                <td className={`py-3 px-4 text-gray-600 whitespace-nowrap align-top lg:align-middle w-20 ${tdBorder}`}>
+                <td className={`py-2.5 sm:py-3 px-1.5 sm:px-4 text-xs sm:text-sm text-gray-600 whitespace-nowrap align-top lg:align-middle w-14 sm:w-20 ${tdBorder}`}>
                    {showDateHeaders ? (
-                      <span className={`font-bold ${e.isMyAssignment ? 'text-emerald-800' : 'text-gray-700'}`}>{timeStr === 'Ganztägig' ? timeStr : `${timeStr} Uhr`}</span>
+                      <span className={`font-bold ${e.isMyAssignment ? 'text-emerald-800' : 'text-gray-700'}`}>
+                        {timeStr === 'Ganztägig' ? timeStr : (
+                          <>
+                            {timeStr}
+                            <span className="hidden sm:inline"> Uhr</span>
+                          </>
+                        )}
+                      </span>
                    ) : (
                       <div className="flex flex-col">
                          <span className={`font-bold ${e.isMyAssignment ? 'text-emerald-800' : 'text-gray-800'}`}>{format(startD, 'E, dd.MM.', { locale: de })}</span>
@@ -396,28 +409,28 @@ export const CalendarListView: React.FC<CalendarListViewProps> = ({
                    )}
                 </td>
                 
-                <td className={`py-3 px-4 align-top lg:align-middle min-w-[200px] w-auto ${tdBorder}`}>
-                   <div className="flex flex-col lg:flex-row lg:items-center gap-1.5 lg:gap-4 min-w-0 w-full overflow-hidden">
-                      <div className="font-bold text-gray-900 group-hover:text-blue-700 transition-colors flex items-start lg:items-center min-w-0 shrink">
+                <td className={`py-2.5 sm:py-3 px-2.5 sm:px-4 align-top lg:align-middle min-w-0 lg:min-w-[200px] w-auto ${tdBorder} ${mobileTitleRightBorder}`}>
+                   <div className="flex flex-col lg:flex-row lg:items-center gap-1.5 lg:gap-4 min-w-0 w-full">
+                      <div className="font-bold text-xs sm:text-sm text-gray-900 group-hover:text-blue-700 transition-colors flex items-start lg:items-center min-w-0 shrink">
                          {!showDateHeaders && (
                             <span className="inline-block w-3 h-3 rounded-full mr-2 shrink-0 mt-1 lg:mt-0" style={{ backgroundColor: e.color || '#3b82f6' }}></span>
                          )}
-                         <span className="truncate block flex-1" title={typeof e.title === 'string' ? e.title : undefined}>{e.title}</span>
+                         <span className="line-clamp-2 lg:line-clamp-none lg:truncate block flex-1" title={typeof e.title === 'string' ? e.title : undefined}>{e.title}</span>
                          {e.myAssignmentIcons && (
-                            <span className="ml-2 shrink-0" title="Du bist eingeteilt">
+                            <span className="ml-1.5 sm:ml-2 shrink-0" title="Du bist eingeteilt">
                               {e.myAssignmentIcons}
                             </span>
                          )}
                       </div>
                       
                       {e.sourceEvent?.pollConfig?.isActive && (
-                         <div className="ml-5 lg:ml-0 shrink-0">
+                         <div className={`${!showDateHeaders ? 'ml-5' : ''} lg:ml-0 shrink-0`}>
                             <InlinePollSummary eventId={e.sourceEvent.id} pollConfig={e.sourceEvent.pollConfig} />
                          </div>
                       )}
                       
                       {e.isLogisticsDuty && (
-                         <div className="ml-5 lg:hidden mt-2 flex-1 w-full min-w-0">
+                         <div className={`${!showDateHeaders ? 'ml-5' : ''} lg:hidden mt-1.5 flex-1 w-full min-w-0`}>
                             <SmartLogisticsBlock event={e} type="all" />
                          </div>
                       )}
@@ -490,16 +503,16 @@ export const CalendarListView: React.FC<CalendarListViewProps> = ({
   return (
     <div className="flex flex-col w-full h-full relative" ref={listContainerRef}>
       <div className="overflow-y-auto overflow-x-auto w-full flex-1 custom-scrollbar pb-48 relative bg-gray-50/40 rounded-xl">
-        <table className="w-full text-left border-separate border-spacing-0 min-w-[600px] relative">
+        <table className={`w-full text-left border-separate border-spacing-0 ${isDienste ? 'lg:min-w-[600px]' : 'min-w-[560px]'} relative`}>
           <thead className="sticky top-0 bg-white shadow-sm z-30">
-            <tr className="text-sm">
+            <tr className="text-xs sm:text-sm">
               {isDienste ? (
                 <>
-                  <th className="py-3 px-4 font-bold text-gray-700 w-12 border-b border-gray-200">KW</th>
-                  <th className="py-3 px-4 font-bold text-gray-700 w-20 border-b border-gray-200 uppercase tracking-wider">
+                  <th className="py-2.5 sm:py-3 px-2 sm:px-4 font-bold text-gray-700 w-9 sm:w-12 border-b border-gray-200">KW</th>
+                  <th className="py-2.5 sm:py-3 px-1.5 sm:px-4 font-bold text-gray-700 w-14 sm:w-20 border-b border-gray-200 uppercase tracking-wider">
                      {showDateHeaders ? 'Zeit' : 'Datum'}
                   </th>
-                  <th className="py-3 px-4 font-bold text-gray-700 relative border-b border-gray-200">
+                  <th className="py-2.5 sm:py-3 px-2.5 sm:px-4 font-bold text-gray-700 relative border-b border-gray-200">
                      {ignoreYearFilter ? (
                         <span className="font-bold text-gray-800 uppercase tracking-wider text-xs">Spiel / Begegnung</span>
                      ) : (

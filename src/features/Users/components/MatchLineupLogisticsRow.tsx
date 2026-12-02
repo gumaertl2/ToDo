@@ -1,3 +1,4 @@
+// [2026-12-02] [10:15] - UX/MOBILE-FIX: Spieler-Auswahl (Fahrer/Betreuer) via createPortal aus Tabellen-Overflow befreit; auf Smartphones als kompaktes Top-Sheet oberhalb der Bildschirmtastatur dargestellt.
 // [2026-10-14] - BUGFIX: Safari/Chrome Autofill (Überlagerung des Dropdowns) blockiert, indem dem Input-Feld ein dynamisches 'name' Attribut und autoComplete="off" zugewiesen wurde.
 // [2026-10-14] - UX-FEATURE: 'hideIcon' Prop hinzugefügt, um das Emoji (🚗/🧑‍🏫) in sehr kompakten Listen flexibel ausblenden zu können.
 // [2026-10-13] - BUGFIX: pickerKey nutzt jetzt wieder event.uid statt safeEventId.
@@ -5,8 +6,9 @@
 // [2026-10-12] - BUGFIX: e.stopPropagation() beim Google Maps Link ergänzt.
 // [2026-10-12] - REFACTOR: Logistik-Reihe aus MatchLineupMatrixModal ausgelagert.
 // src/features/Users/components/MatchLineupLogisticsRow.tsx
-import React from 'react';
-import { Search, Clock, Map } from 'lucide-react';
+import React, { useRef, useState, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Search, Clock, Map, X } from 'lucide-react';
 import type { Team, MatchLineup, Helper } from '../../../core/types/models';
 import { generateStableEventId } from '../hooks/useMatchLineupMatrix';
 
@@ -54,6 +56,46 @@ export const MatchLineupLogisticsRow: React.FC<MatchLineupLogisticsRowProps> = (
   
   const pickerKey = `${uiKey}-${type}`;
   const isPickerOpen = openLogisticsPicker === pickerKey;
+
+  const plusBtnRef = useRef<HTMLButtonElement>(null);
+  const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number; openUpward: boolean; isMobile: boolean }>({
+    top: 64,
+    left: 16,
+    openUpward: false,
+    isMobile: false
+  });
+
+  useLayoutEffect(() => {
+    if (!isPickerOpen) return;
+    const updatePosition = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const isMobile = vw < 640;
+      if (isMobile || !plusBtnRef.current) {
+        setPopoverCoords({ top: 56, left: 12, openUpward: false, isMobile: true });
+        return;
+      }
+      const rect = plusBtnRef.current.getBoundingClientRect();
+      const dropdownWidth = 264;
+      const estimatedHeight = 250;
+      const openUpward = rect.bottom + estimatedHeight > vh && rect.top > estimatedHeight;
+      const clampedLeft = Math.max(12, Math.min(rect.left, vw - dropdownWidth - 12));
+      setPopoverCoords({
+        top: openUpward ? rect.top - 6 : rect.bottom + 6,
+        left: clampedLeft,
+        openUpward,
+        isMobile: false
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isPickerOpen]);
   
   const storeLineup = matchLineups.find(m => m.id === safeEventId);
   const isPast = event.startTime < Date.now();
@@ -111,22 +153,68 @@ export const MatchLineupLogisticsRow: React.FC<MatchLineupLogisticsRowProps> = (
           !isReadOnly ? (
             <div className="relative">
               <button
+                ref={plusBtnRef}
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpenLogisticsPicker(isPickerOpen ? null : pickerKey);
                   setLogisticsSearchTerm('');
                 }}
-                className="text-[14px] leading-none font-bold bg-white border border-dashed border-gray-300 text-gray-500 rounded w-6 h-6 flex items-center justify-center hover:bg-gray-50 hover:border-gray-400 transition-colors shadow-sm"
+                className="text-[14px] leading-none font-bold bg-white border border-dashed border-gray-300 text-gray-500 rounded w-6 h-6 flex items-center justify-center hover:bg-gray-50 hover:border-gray-400 transition-colors shadow-sm cursor-pointer"
                 title={`${roleName} zuweisen`}
               >
                 +
               </button>
 
-              {isPickerOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setOpenLogisticsPicker(null); }}></div>
-                  <div className="absolute left-0 top-full mt-1.5 w-64 bg-white rounded-xl shadow-2xl border border-gray-200 z-50 overflow-hidden flex flex-col">
-                    <div className="p-2 border-b border-gray-100 bg-gray-50 flex items-center relative">
+              {isPickerOpen && typeof document !== 'undefined' && createPortal(
+                <div onClick={(e) => e.stopPropagation()}>
+                  <div
+                    className={`fixed inset-0 z-[190] ${popoverCoords.isMobile ? 'bg-black/40 backdrop-blur-[1px]' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenLogisticsPicker(null);
+                    }}
+                  />
+                  <div
+                    style={
+                      popoverCoords.isMobile
+                        ? undefined
+                        : {
+                            top: popoverCoords.top,
+                            left: popoverCoords.left,
+                            transform: popoverCoords.openUpward ? 'translateY(-100%)' : undefined
+                          }
+                    }
+                    className={
+                      popoverCoords.isMobile
+                        ? 'fixed inset-x-3 top-12 z-[200] bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[46vh]'
+                        : 'fixed w-64 z-[200] bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col'
+                    }
+                  >
+                    {popoverCoords.isMobile && (
+                      <div className="px-3.5 py-2.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 shrink-0">
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-gray-900 truncate">
+                            {emoji} {roleName} zuweisen
+                          </p>
+                          {event.title && (
+                            <p className="text-[11px] text-gray-500 truncate">{event.title}</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenLogisticsPicker(null);
+                          }}
+                          className="p-1 rounded-lg bg-white border border-gray-200 text-gray-500 hover:text-gray-800 shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="p-2 border-b border-gray-100 bg-gray-50/70 flex items-center relative shrink-0">
                       <Search className="w-3.5 h-3.5 text-gray-400 absolute left-4" />
                       {/* HIER IST DER ANTI-AUTOFILL FIX */}
                       <input
@@ -141,31 +229,33 @@ export const MatchLineupLogisticsRow: React.FC<MatchLineupLogisticsRowProps> = (
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}
-                        className="w-full pl-7 pr-2 py-1 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="w-full pl-7 pr-2 py-1.5 sm:py-1 text-sm sm:text-xs bg-white border border-gray-200 rounded-lg sm:rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
-                    <div className="max-h-48 overflow-y-auto p-1 custom-scrollbar">
+                    <div className="overflow-y-auto p-1 custom-scrollbar flex-1 max-h-48">
                       {filteredLogisticsHelpers.length === 0 ? (
                         <div className="p-3 text-center text-xs text-gray-500">Keine Spieler gefunden.</div>
                       ) : (
                         filteredLogisticsHelpers.map(h => (
                           <button
                             key={h.id}
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               onLogisticsAction(safeEventId, type, 'add', h.id);
                               setOpenLogisticsPicker(null);
                             }}
-                            className="w-full text-left px-2 py-1.5 text-xs text-gray-800 hover:bg-blue-50 hover:text-blue-700 rounded transition-colors flex items-center justify-between"
+                            className="w-full text-left px-3 sm:px-2 py-2 sm:py-1.5 text-sm sm:text-xs text-gray-800 hover:bg-blue-50 active:bg-blue-100 hover:text-blue-700 rounded-lg sm:rounded transition-colors flex items-center justify-between cursor-pointer"
                           >
                             <span className="font-medium truncate">{h.name}</span>
-                            {h.alias && <span className="text-[10px] text-gray-400 ml-2 shrink-0">{h.alias}</span>}
+                            {h.alias && <span className="text-[11px] sm:text-[10px] text-gray-400 ml-2 shrink-0">{h.alias}</span>}
                           </button>
                         ))
                       )}
                     </div>
                   </div>
-                </>
+                </div>,
+                document.body
               )}
             </div>
           ) : (
