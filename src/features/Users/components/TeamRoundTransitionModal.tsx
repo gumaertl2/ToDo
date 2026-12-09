@@ -1,3 +1,4 @@
+// [2026-12-09] [16:41] - BUGFIX: Vorauswahl für neuen Rückrunden-Stammkader ('selectedStammIds') und MF ('selectedCaptainIds') filtert vorab unter 'Mitglieder' aus dem Team entfernte Spieler heraus, während 'oldDefaultIds' für das Einfrieren der Vorrunde vollständig erhalten bleibt.
 // [2026-12-09] [15:52] - REFACTOR: Rundenwechsel-Assistent orientiert sich strikt an der als "Aktuell" aktivierten Vereins-Rangliste ('getClubActivePeriods').
 // [2026-12-09] [12:10] - UX-FIX: Aktive Halbserien-Rangliste im Modal-Header als nicht abgeschnittenes Badge dargestellt.
 // [2026-12-09] [11:50] - SEC & UX: Rundenwechsel auch für den Mannschaftsführer des jeweiligen Teams freigegeben (MF-Amt & globale Abo-Einstellungen bleiben Admin-geschützt); speichert 'appliedRankingPeriod' am Team zum automatischen Ausblenden nach Vollzug.
@@ -54,8 +55,17 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
   const [addMemberSearch, setAddMemberSearch] = useState('');
   const [isAddPickerOpen, setIsAddPickerOpen] = useState(false);
 
-  const [selectedStammIds, setSelectedStammIds] = useState<string[]>(() => [...(team.defaultLineupHelperIds ?? [])]);
-  const [selectedCaptainIds, setSelectedCaptainIds] = useState<string[]>(() => [...(team.captainHelperIds ?? [])]);
+  const currentTeamMemberIdSet = useMemo(
+    () => new Set(helpers.filter(h => h.teamIds?.includes(team.id)).map(h => h.id)),
+    [helpers, team.id]
+  );
+
+  const [selectedStammIds, setSelectedStammIds] = useState<string[]>(() =>
+    (team.defaultLineupHelperIds ?? []).filter(id => currentTeamMemberIdSet.has(id))
+  );
+  const [selectedCaptainIds, setSelectedCaptainIds] = useState<string[]>(() =>
+    (team.captainHelperIds ?? []).filter(id => currentTeamMemberIdSet.has(id))
+  );
   const [includeLockedRr, setIncludeLockedRr] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

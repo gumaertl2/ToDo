@@ -1,3 +1,4 @@
+// [2026-12-09] [16:41] - UX-IMPROVEMENT: Button 'Rangliste' aus der unteren Tabellen-Filterleiste nach oben rechts in den Haupt-Header von 'Verein & Rechte' verschoben (sichtbar in 'Mitglieder' und 'Teams & Gruppen').
 // [2026-12-01] - UX-MOBILE: Kopfbereich (Titel + Aktions-Buttons in einer Zeile) und Tab-Reiter (Kurzlabels auf Smartphones) für maximale Übersichtlichkeit auf dem Handy optimiert.
 // [2026-12-01] - UX-IMPROVEMENT: Deep-Link Support für Tab-Navigation via location.state?.tab (z. B. direkter Sprung aus dem Dashboard in "Ehrungen & Jubiläen") ergänzt.
 // [2026-10-26] - UX-UPDATE: Standard-Tab beim Öffnen auf "mitglieder" gesetzt (damit Telefonnummern/Kontaktdaten auch für Admins sofort sichtbar sind) und Tab-Bezeichnung von "Mitglieder & Helfer" auf "Mitglieder" verkürzt.
@@ -17,7 +18,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useClubStore } from '../../store/useClubStore';
 // CHIRURGISCHER EINGRIFF: Trash2 entfernt
-import { UserPlus, Tag, Upload, Lock, Users } from 'lucide-react';
+import { UserPlus, Tag, Upload, Lock, Users, Award } from 'lucide-react';
 
 import { HelperFormModal } from './HelperFormModal';
 import { UserFormModal } from './UserFormModal';
@@ -27,6 +28,7 @@ import { CsvImportModal } from './CsvImportModal';
 import { RoleMatrixModal } from './RoleMatrixModal';
 import { UserSuccessionModal } from './UserSuccessionModal'; 
 import { TeamFormModal } from './TeamFormModal'; 
+import { RankingOverviewModal } from './components/RankingOverviewModal'; 
 
 import { AppUserTab } from './tabs/AppUserTab';
 import { MitgliederTab } from './tabs/MitgliederTab';
@@ -68,6 +70,7 @@ export const UsersView: React.FC = () => {
   const [editingTask, setEditingTask] = useState<AgendaItem | null>(null);
 
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
+  const [isRankingModalOpen, setIsRankingModalOpen] = useState(false);
   
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
@@ -150,6 +153,18 @@ export const UsersView: React.FC = () => {
         <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Verein & Rechte</h1>
         
         <div className="flex items-center gap-1.5 sm:gap-3 justify-end shrink-0">
+          {(activeTab === 'mitglieder' || activeTab === 'teams') && (
+            <button
+              type="button"
+              onClick={() => setIsRankingModalOpen(true)}
+              title="Vereins-Rangliste ansehen, aktivieren oder aus click-TT importieren"
+              className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-amber-50 text-amber-800 font-bold border border-amber-200 rounded-lg shadow-sm hover:bg-amber-100 transition whitespace-nowrap"
+            >
+              <Award className="w-4 h-4 mr-1 sm:mr-1.5 text-amber-600" />
+              <span>Rangliste</span>
+            </button>
+          )}
+
           {activeTab === 'mitglieder' && canManageMitglieder && (
             <>
               <button onClick={() => setIsCsvModalOpen(true)} title="CSV Import" className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-white text-gray-700 font-bold border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition whitespace-nowrap">
@@ -254,6 +269,7 @@ export const UsersView: React.FC = () => {
       
       {isCsvModalOpen && <CsvImportModal onClose={() => setIsCsvModalOpen(false)} />}
       {isMatrixModalOpen && <RoleMatrixModal onClose={() => setIsMatrixModalOpen(false)} />}
+      {isRankingModalOpen && <RankingOverviewModal canManage={canManageMitglieder} onClose={() => setIsRankingModalOpen(false)} />}
       {successionUser && <UserSuccessionModal sourceUser={successionUser} onClose={() => setSuccessionUser(null)} />}
     </div>
   );

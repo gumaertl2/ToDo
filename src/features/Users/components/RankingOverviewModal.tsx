@@ -1,3 +1,4 @@
+// [2026-12-09] [16:42] - UX-FEATURE: Aufklappbaren Admin-Spickzettel ("📖 Anleitung: Rundenwechsel in 4 Schritten") direkt im Ranglisten-Modal ergänzt.
 // [2026-12-09] [15:50] - FEATURE & UX-SIMPLIFICATION: Steuerung der vereinsweit aktiven Rangliste ("✓ Aktuell" + Admin-Button "Als aktuelle Rangliste aktivieren" im Ansehen-Tab sowie Checkbox "Direkt als aktuelle Rangliste aktivieren" beim Import) inkl. sauberer Bereinigung abgemeldeter Spieler via 'buildRankingBatchUpdates'.
 // [2026-12-09] [11:48] - UX-IMPROVEMENT: Im Ansehen-Tab werden keine leeren Zukunfts-Halbserien mehr angeboten (statisches Badge solange nur 1 Halbserie befüllt ist); neue/leere Ziel-Halbserien inkl. 1-Klick-Übernahme aus der Vorrunde liegen gebündelt im Admin-Import-Tab.
 // [2026-12-09] [11:16] - FEATURE: Halbjahres-Auswahl ('Vorrunde 26/27', 'Rückrunde 26/27' usw.) für Ansehen, Copy-Paste-Import, 1-Klick-Übernahme aus der Vorperiode sowie gezieltes Löschen einzelner Halbserien via Batch-Update integriert.
@@ -6,7 +7,7 @@
 // [2026-11-25] - FEATURE: In-App Ranglisten-Modal (Erwachsene & Jugend) inkl. Copy-Paste-Import aus click-TT mit Live-Vorschau und Änderungs-Abgleich.
 // src/features/Users/components/RankingOverviewModal.tsx
 import React, { useMemo, useState } from 'react';
-import { X, Award, ClipboardPaste, CheckCircle2, Search, Users, Save, Trash2, Copy, Calendar } from 'lucide-react';
+import { X, Award, ClipboardPaste, CheckCircle2, Search, Users, Save, Trash2, Copy, Calendar, BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import {
@@ -78,6 +79,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   const [manualYouthMatches, setManualYouthMatches] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   const activePeriod = viewCategory === 'YOUTH' ? viewYouthPeriod : viewAdultPeriod;
   const clubActiveForViewCategory = viewCategory === 'YOUTH' ? clubActiveYouthPeriod : clubActiveAdultPeriod;
@@ -523,6 +525,55 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{saveFeedback}</span>
+            </div>
+          )}
+
+          {isAllowedToManage && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/60 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsGuideOpen(prev => !prev)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-950 hover:bg-amber-100/60 transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>Anleitung: Rundenwechsel (Vorrunde → Rückrunde) in 4 Schritten</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 shrink-0">
+                  {isGuideOpen ? 'Einklappen' : 'Anzeigen'}
+                  {isGuideOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+              </button>
+
+              {isGuideOpen && (
+                <div className="px-3.5 pb-3.5 pt-2 border-t border-amber-200/80 bg-white text-xs text-gray-700 space-y-2.5 leading-relaxed">
+                  <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5">
+                    <strong>Empfohlener Zeitpunkt:</strong> Direkt <strong>nach dem letzten Spieltag der Vorrunde</strong> – dann kannst du alle Schritte inkl. Team-Abgängen und MF-Wechsel in einem Rutsch erledigen (Schritt 4 entfällt dann).
+                  </p>
+
+                  <ol className="list-decimal pl-4 space-y-2">
+                    <li>
+                      <strong className="text-gray-900">Neue Rangliste einspielen &amp; aktivieren (Reiter „Importieren“):</strong>{' '}
+                      Ziel-Halbserie wählen (z. B. <em>Rückrunde 26/27</em>), Tabelle aus click-TT / myTischtennis kopieren, einfügen und mit gesetztem Haken <strong>„Direkt als aktuelle Rangliste aktivieren“</strong> speichern. Damit sortiert die gesamte App sofort nach den neuen Rängen (abgemeldete Spieler stehen automatisch ohne Rang am Ende; die alte Vorrunden-Liste bleibt im Archiv erhalten).
+                    </li>
+                    <li>
+                      <strong className="text-gray-900">Mannschafts-Zugehörigkeiten prüfen (Mitglieder → Team-Filter):</strong>{' '}
+                      Im Reiter <strong>Mitglieder</strong> die Spalte <code className="bg-gray-100 px-1 py-0.5 rounded">NAME</code> per Klick auf <strong>RANGLISTE</strong> sortieren und im Dropdown <strong>Alle Teams...</strong> nacheinander jede Mannschaft (<em>H1</em>, <em>H2</em>…) auswählen. Über die <strong>blauen Checkboxen links</strong> festlegen, wer in der neuen Runde überhaupt zum Gesamtkader (Stamm + Bank/Ersatz) gehört (Zugänge anhaken, Komplett-Abgänge abwählen).
+                      <span className="block text-[11px] text-gray-500 mt-0.5">
+                        Hinweis bei noch laufender Vorrunde: Spieler ohne Admin-Recht erst nach ihrem letzten Vorrundenspiel ganz aus dem alten Team abwählen, damit sie bis dahin Zugriff auf die nuScore-PINs und die Saison-Übersicht des alten Teams behalten.
+                      </span>
+                    </li>
+                    <li>
+                      <strong className="text-gray-900">Rundenwechsel pro Mannschaft durchführen (Teams &amp; Gruppen → „Rundenwechsel“):</strong>{' '}
+                      Im Reiter <strong>Teams &amp; Gruppen</strong> nicht direkt die kleinen ⭐-Sterne auf der Team-Kachel ändern, sondern auf den gelben Button <strong>„Rundenwechsel (Rückrunde …)“</strong> klicken. Dort die neuen <strong>⭐ Stammspieler</strong> (alle übrigen Teammitglieder ohne ⭐ sind automatisch Bank/Ersatz) und ggf. den neuen <strong>🛡️ Mannschaftsführer (MF)</strong> wählen und speichern. Alle Vorrunden-Spiele (auch noch ausstehende) werden mit dem alten Stamm eingefroren; alle Rückrunden-Spiele werden unter Erhalt sämtlicher <code className="bg-gray-100 px-1 py-0.5 rounded">DA</code>/<code className="bg-gray-100 px-1 py-0.5 rounded">WEG</code>-Meldungen, Fahrer, Betreuer und Abfahrtszeiten auf den neuen Stammkader umgestellt.
+                    </li>
+                    <li>
+                      <strong className="text-gray-900">Optional bei Vorab-Planung – Alte Rangliste vorübergehend wieder aktivieren:</strong>{' '}
+                      Falls die Rückrunde schon vor Ende der Vorrunde geplant wurde und bis zum letzten Vorrundenspiel noch nach der alten Vorrunden-Rangliste sortiert werden soll (oder der MF erst später wechselt): Hier unter <strong>Ansehen</strong> die <em>Vorrunde</em> auswählen und auf <strong>„Als aktuelle Rangliste aktivieren“</strong> klicken. Nach dem letzten Vorrundenspiel einfach wieder auf die <em>Rückrunde</em> zurückschalten (und ggf. über 🛡️ auf der Team-Kachel oder unter <em>Team → Einstellungen → Rundenwechsel öffnen</em> den MF anpassen).
+                    </li>
+                  </ol>
+                </div>
+              )}
             </div>
           )}
 

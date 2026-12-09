@@ -1,3 +1,4 @@
+// [2026-12-09] [16:41] - UX-CLEANUP: Doppelten 'Rangliste'-Button aus der unteren Tabellen-Filterleiste entfernt (sitzt nun zentral oben rechts im Kopfbereich von 'UsersView.tsx').
 // [2026-12-09] [15:51] - REFACTOR & BUGFIX: Rang-Anzeige, Jugend-Filter und Ranglisten-Sortierung prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass zur Rückrunde abgemeldete Spieler keinen Alt-Rang mehr behalten.
 // [2026-12-09] [11:47] - SEC-FEATURE: Mannschaftsführer ('captainHelperIds') erhalten in der Mitglieder-Übersicht ebenfalls Spielbetriebs-Sicht auf Jugendspieler ('hasJugendAccess').
 // [2026-12-09] [11:23] - FEATURE: Rang-Spalte und Jugend-Rangfilter nutzen über 'getHelperRank' automatisch die jeweils neueste befüllte Halbserien-Rangliste.
@@ -29,12 +30,11 @@
 // 2026-05-14 14:30 - FEATURE: 3-Stufen App-Zugangs-Indikator (Grau/Gelb/Grün) basierend auf nativem Gast-Login integriert
 // src/features/Users/tabs/MitgliederTab.tsx
 import React, { useState, useMemo, useEffect } from 'react';
-import { ArrowUpDown, ArrowUp, ArrowDown, Cake, Edit2, Trash2, Filter, Search, X, Printer, FileDown, Eye, EyeOff, Phone, Users, ShieldAlert, FileSignature, MapPin, Award } from 'lucide-react';
+import { ArrowUpDown, ArrowUp, ArrowDown, Cake, Edit2, Trash2, Filter, Search, X, Printer, FileDown, Eye, EyeOff, Phone, Users, ShieldAlert, FileSignature, MapPin } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import { EditableCell } from '../components/EditableCell';
 import { QuickAddHelperRow } from '../components/QuickAddHelperRow';
-import { RankingOverviewModal } from '../components/RankingOverviewModal';
 import { compareHelpersByRank, getClubActivePeriods, getHelperRank, parseRankParts } from '../utils/rankingUtils';
 
 type SortDirection = 'asc' | 'desc' | 'md-asc' | 'md-desc' | 'ln-asc' | 'ln-desc' | 'cal-asc';
@@ -74,7 +74,6 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
   
   const [selectedTeamFilter, setSelectedTeamFilter] = useState(() => localStorage.getItem('papatodo_mitglieder_selectedTeamFilter') || '');
   const [showParentInfo, setShowParentInfo] = useState(() => localStorage.getItem('papatodo_mitglieder_showParentInfo') === 'true');
-  const [isRankingModalOpen, setIsRankingModalOpen] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   useEffect(() => { localStorage.setItem('papatodo_mitglieder_statusFilter', JSON.stringify(Array.from(statusFilter))); }, [statusFilter]);
@@ -470,15 +469,6 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
           </div>
 
           <button
-            onClick={() => setIsRankingModalOpen(true)}
-            className="flex items-center px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-xs border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap shrink-0"
-            title="Komplette Vereins-Rangliste ansehen oder aus click-TT importieren"
-          >
-            <Award className="w-3.5 h-3.5 mr-1 text-amber-600" />
-            Rangliste
-          </button>
-
-          <button
             type="button"
             onClick={() => setShowMobileFilters(prev => !prev)}
             title="Filter & Werkzeuge ein-/ausblenden"
@@ -627,15 +617,6 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
         </div>
         
         <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
-          <button
-            onClick={() => setIsRankingModalOpen(true)}
-            className="flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-bold rounded-lg transition-colors shadow-sm border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 whitespace-nowrap"
-            title="Komplette Vereins-Rangliste ansehen oder aus click-TT importieren"
-          >
-            <Award className="w-3.5 h-3.5 mr-1 xl:mr-1.5 text-amber-600" />
-            Rangliste
-          </button>
-
           <button 
             onClick={() => setShowParentInfo(!showParentInfo)} 
             className={`flex items-center px-2.5 xl:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm border whitespace-nowrap ${showParentInfo ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}
@@ -908,12 +889,6 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
           </tbody>
         </table>
       </div>
-      {isRankingModalOpen && (
-        <RankingOverviewModal
-          canManage={canManageMitglieder}
-          onClose={() => setIsRankingModalOpen(false)}
-        />
-      )}
     </div>
   );
 };
