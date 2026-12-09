@@ -1,3 +1,4 @@
+// [2026-12-09] [15:52] - UX-FIX: Korrektur-Button "Rundenwechsel öffnen" orientiert sich strikt an der als "Aktuell" aktivierten Rangliste ('getActiveRankingPeriod' > 'LEGACY_INITIAL_PERIOD').
 // [2026-12-09] [13:11] - UX-FEATURE: Typ-Umschalter "Mannschaft (Spielbetrieb)" vs. "Gruppe / Verteiler" ('isGroupOnly') ergänzt; blendet bei reinen Verteiler-Gruppen alle Spielbetriebs-Felder aus.
 // [2026-12-09] [12:10] - UX-FIX: Korrektur-Button "Rundenwechsel öffnen" in den Team-Einstellungen nur noch anzeigen, wenn bereits ein Rundenwechsel erfolgt ist oder mindestens zwei Halbserien-Ranglisten existieren.
 // [2026-12-09] [11:51] - UX-IMPROVEMENT: Dezenten Admin-Zugriff auf den Rundenwechsel-Assistenten innerhalb der Team-Einstellungen ergänzt (für eventuelle Nachkorrekturen, nachdem der Kachel-Button nach Vollzug ausgeblendet wurde).
@@ -15,7 +16,7 @@ import { X, Save, Lock, MessageCircle, Truck, MapPin, RefreshCw } from 'lucide-r
 import { useClubStore } from '../../store/useClubStore';
 import type { Team } from '../../core/types/models';
 import { TeamRoundTransitionModal } from './components/TeamRoundTransitionModal';
-import { getPopulatedPeriods, inferTeamRankingCategory } from './utils/rankingUtils';
+import { LEGACY_INITIAL_PERIOD, comparePeriodKeys, getActiveRankingPeriod, inferTeamRankingCategory } from './utils/rankingUtils';
 
 interface TeamFormModalProps {
   onClose: () => void;
@@ -59,12 +60,18 @@ export const TeamFormModal: React.FC<TeamFormModalProps> = ({ onClose, existingT
     calendarSubscriptions.some(sub => sub.reminderRecipientTeamIds?.includes(existingTeam.id))
   );
 
+  const activeCategoryPeriod = existingTeam
+    ? getActiveRankingPeriod(helpers, inferTeamRankingCategory(existingTeam))
+    : undefined;
+
   const canShowRoundTransitionRedo = !!(
     existingTeam &&
+    !isGroupOnly &&
     hasMitgliederRecht &&
     hasLinkedMatchSub &&
-    (Boolean(existingTeam.appliedRankingPeriod) ||
-      getPopulatedPeriods(helpers, inferTeamRankingCategory(existingTeam)).length > 1)
+    activeCategoryPeriod &&
+    comparePeriodKeys(activeCategoryPeriod, LEGACY_INITIAL_PERIOD) > 0 &&
+    existingTeam.appliedRankingPeriod === activeCategoryPeriod
   );
 
   // Wenn wir ein bestehendes Team bearbeiten, füllen wir die Felder aus

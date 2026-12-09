@@ -1,3 +1,4 @@
+// [2026-12-09] [15:51] - REFACTOR & BUGFIX: Rang-Anzeige, Jugend-Filter und Ranglisten-Sortierung prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass zur Rückrunde abgemeldete Spieler keinen Alt-Rang mehr behalten.
 // [2026-12-09] [11:47] - SEC-FEATURE: Mannschaftsführer ('captainHelperIds') erhalten in der Mitglieder-Übersicht ebenfalls Spielbetriebs-Sicht auf Jugendspieler ('hasJugendAccess').
 // [2026-12-09] [11:23] - FEATURE: Rang-Spalte und Jugend-Rangfilter nutzen über 'getHelperRank' automatisch die jeweils neueste befüllte Halbserien-Rangliste.
 // [2026-12-01] - UX-MOBILE: Schlanke 1-Zeilen-Suchleiste mit ausklappbarem Filter-/Werkzeugbereich auf Smartphones; Überlauf beim Export-Button und Zeilenumbruch bei "Eltern-Info" behoben.
@@ -34,7 +35,7 @@ import type { Helper } from '../../../core/types/models';
 import { EditableCell } from '../components/EditableCell';
 import { QuickAddHelperRow } from '../components/QuickAddHelperRow';
 import { RankingOverviewModal } from '../components/RankingOverviewModal';
-import { compareHelpersByRank, getHelperRank, parseRankParts } from '../utils/rankingUtils';
+import { compareHelpersByRank, getClubActivePeriods, getHelperRank, parseRankParts } from '../utils/rankingUtils';
 
 type SortDirection = 'asc' | 'desc' | 'md-asc' | 'md-desc' | 'ln-asc' | 'ln-desc' | 'cal-asc';
 
@@ -180,6 +181,8 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
     });
   };
 
+  const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
+
   const filteredAndSortedHelpers = useMemo(() => {
     const myEmail = user?.email?.toLowerCase() || '';
     const myHelperId = helpers.find(h => h.email?.toLowerCase() === myEmail)?.id;
@@ -191,7 +194,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
       if (!hasJugendAccess && h.memberStatus === 'JUGEND' && !isMyOwnRecord) return false;
 
       const matchStatus = statusFilter.has(h.memberStatus || 'AKTIV');
-      const matchesYouthRank = hasJugendAccess && statusFilter.has('JUGEND') && !!parseRankParts(getHelperRank(h, 'YOUTH'));
+      const matchesYouthRank = hasJugendAccess && statusFilter.has('JUGEND') && !!parseRankParts(getHelperRank(h, 'YOUTH', activePeriods.youthPeriod));
       if (!matchStatus && !matchesYouthRank && !isMyOwnRecord) return false;
       
       if (!searchTerm.trim()) return true;
@@ -221,7 +224,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
 
       if (sortConfig.key === 'rankAdult') {
         const onlyYouthFilter = statusFilter.has('JUGEND') && !statusFilter.has('AKTIV');
-        const cmp = compareHelpersByRank(a, b, onlyYouthFilter ? 'YOUTH' : 'COMBINED');
+        const cmp = compareHelpersByRank(a, b, onlyYouthFilter ? 'YOUTH' : 'COMBINED', activePeriods);
         return sortConfig.direction === 'asc' ? cmp : -cmp;
       }
 
@@ -277,7 +280,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
       return 0;
     });
     return sortable;
-  }, [helpers, sortConfig, statusFilter, searchTerm, selectedTeamFilter, hasSensitiveAccess, hasJugendAccess, user]);
+  }, [helpers, sortConfig, statusFilter, searchTerm, selectedTeamFilter, hasSensitiveAccess, hasJugendAccess, user, activePeriods]);
 
   const handleInlineUpdateHelper = async (h: Helper, field: keyof Helper, newValue: string) => {
     let safeVal = newValue.trim();
@@ -812,8 +815,8 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
 
                   <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs">
                     {(() => {
-                      const activeAdultRank = getHelperRank(h, 'ADULT');
-                      const activeYouthRank = getHelperRank(h, 'YOUTH');
+                      const activeAdultRank = getHelperRank(h, 'ADULT', activePeriods.adultPeriod);
+                      const activeYouthRank = getHelperRank(h, 'YOUTH', activePeriods.youthPeriod);
                       return (
                         <div
                           onClick={() => { if (canManageMitglieder) openHelperEditor(h); }}

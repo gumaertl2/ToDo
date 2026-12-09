@@ -1,3 +1,4 @@
+// [2026-12-09] [15:50] - FEATURE & UX-SIMPLIFICATION: Steuerung der vereinsweit aktiven Rangliste ("✓ Aktuell" + Admin-Button "Als aktuelle Rangliste aktivieren" im Ansehen-Tab sowie Checkbox "Direkt als aktuelle Rangliste aktivieren" beim Import) inkl. sauberer Bereinigung abgemeldeter Spieler via 'buildRankingBatchUpdates'.
 // [2026-12-09] [11:48] - UX-IMPROVEMENT: Im Ansehen-Tab werden keine leeren Zukunfts-Halbserien mehr angeboten (statisches Badge solange nur 1 Halbserie befüllt ist); neue/leere Ziel-Halbserien inkl. 1-Klick-Übernahme aus der Vorrunde liegen gebündelt im Admin-Import-Tab.
 // [2026-12-09] [11:16] - FEATURE: Halbjahres-Auswahl ('Vorrunde 26/27', 'Rückrunde 26/27' usw.) für Ansehen, Copy-Paste-Import, 1-Klick-Übernahme aus der Vorperiode sowie gezieltes Löschen einzelner Halbserien via Batch-Update integriert.
 // [2026-11-26] - FEATURE: Admin-Löschbutton im Ansehen-Tab zum gezielten Zurücksetzen der Erwachsenen- oder Jugend-Rangliste (inkl. Sicherheitsabfrage & isSaving-Guard) ergänzt.
@@ -9,11 +10,12 @@ import { X, Award, ClipboardPaste, CheckCircle2, Search, Users, Save, Trash2, Co
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import {
-  buildHelperWithUpdatedPeriodRank,
+  buildRankingBatchUpdates,
   comparePeriodKeys,
   compareRankStrings,
   formatPeriodLabel,
   formatPeriodShortLabel,
+  getActiveRankingPeriod,
   getCurrentDefaultPeriodKey,
   getHelperRank,
   getPopulatedPeriods,
@@ -21,7 +23,7 @@ import {
   matchRankingEntriesToHelpers,
   parseClickTtRankingText,
   parseRankParts,
-  resolveEffectivePeriodForTarget,
+  type CategoryRankingUpdateStep,
   type RankingCategory,
   type RankingPeriodKey
 } from '../utils/rankingUtils';
@@ -29,14 +31,12 @@ import {
 interface RankingOverviewModalProps {
   onClose: () => void;
   initialCategory?: RankingCategory;
-  initialPeriod?: RankingPeriodKey;
   canManage?: boolean;
 }
 
 export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   onClose,
   initialCategory = 'ADULT',
-  initialPeriod,
   canManage = false
 }) => {
   const { helpers, updateHelpersBulk, user, roleProfiles } = useClubStore();
@@ -47,25 +47,29 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     return !!(user?.permissions?.manageMitglieder || profile?.permissions?.manageMitglieder || profile?.id === 'pro-admin');
   }, [canManage, user, roleProfiles]);
 
+  const clubActiveAdultPeriod = useMemo(() => getActiveRankingPeriod(helpers, 'ADULT'), [helpers]);
+  const clubActiveYouthPeriod = useMemo(() => getActiveRankingPeriod(helpers, 'YOUTH'), [helpers]);
+
   const [activeTab, setActiveTab] = useState<'VIEW' | 'IMPORT'>('VIEW');
   const [viewCategory, setViewCategory] = useState<RankingCategory>(initialCategory);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Ansehen-State: zeigt nur tatsächlich befüllte Halbserien (oder eine explizit aus einem historischen Spiel angefragte Halbserie)
+  // Ansehen-State: startet immer auf der aktuell gültigen Rangliste
   const [viewAdultPeriod, setViewAdultPeriod] = useState<RankingPeriodKey>(() => {
-    return resolveEffectivePeriodForTarget(helpers, 'ADULT', initialPeriod) || getCurrentDefaultPeriodKey();
+    return clubActiveAdultPeriod || getCurrentDefaultPeriodKey();
   });
   const [viewYouthPeriod, setViewYouthPeriod] = useState<RankingPeriodKey>(() => {
-    return resolveEffectivePeriodForTarget(helpers, 'YOUTH', initialPeriod) || getCurrentDefaultPeriodKey();
+    return clubActiveYouthPeriod || getCurrentDefaultPeriodKey();
   });
 
-  // Import-State: Ziel-Halbserie getrennt für Erwachsene und Jugend
+  // Import-State: Ziel-Halbserie getrennt für Erwachsene und Jugend + Aktivierungs-Option
   const [importAdultPeriod, setImportAdultPeriod] = useState<RankingPeriodKey>(() => {
-    return resolveEffectivePeriodForTarget(helpers, 'ADULT', initialPeriod) || getCurrentDefaultPeriodKey();
+    return clubActiveAdultPeriod || getCurrentDefaultPeriodKey();
   });
   const [importYouthPeriod, setImportYouthPeriod] = useState<RankingPeriodKey>(() => {
-    return resolveEffectivePeriodForTarget(helpers, 'YOUTH', initialPeriod) || getCurrentDefaultPeriodKey();
+    return clubActiveYouthPeriod || getCurrentDefaultPeriodKey();
   });
+  const [activateOnImport, setActivateOnImport] = useState<boolean>(true);
 
   // Import-Textfelder für Erwachsene & Jugend
   const [adultPasteText, setAdultPasteText] = useState('');
@@ -76,6 +80,8 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
   const activePeriod = viewCategory === 'YOUTH' ? viewYouthPeriod : viewAdultPeriod;
+  const clubActiveForViewCategory = viewCategory === 'YOUTH' ? clubActiveYouthPeriod : clubActiveAdultPeriod;
+
   const setActivePeriod = (period: RankingPeriodKey) => {
     if (viewCategory === 'YOUTH') {
       setViewYouthPeriod(period);
@@ -208,75 +214,62 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     });
   }, [youthPasteText, helpers, manualYouthMatches, importYouthPeriod, youthComparisonPeriod]);
 
-  const countPendingUpdates = useMemo(() => {
-    const updates = new Map<string, { rankAdult?: string | null; rankYouth?: string | null }>();
+  const pendingImportPayloads = useMemo<Helper[]>(() => {
+    const steps: CategoryRankingUpdateStep[] = [];
 
     if (adultPreview.length > 0) {
-      const matchedIds = new Set<string>();
+      const adultMap = new Map<string, string | null>();
       adultPreview.forEach(item => {
         if (item.matchedHelper) {
-          matchedIds.add(item.matchedHelper.id);
-          if (item.status === 'NEW' || item.status === 'CHANGED') {
-            updates.set(item.matchedHelper.id, {
-              ...(updates.get(item.matchedHelper.id) || {}),
-              rankAdult: item.rank
-            });
-          }
+          adultMap.set(item.matchedHelper.id, item.rank);
         }
       });
-      // Nur in der ausgewählten Ziel-Halbserie: Wer dort bisher stand und in der neuen Tabelle fehlt, wird in dieser Halbserie entfernt
       helpers.forEach(h => {
-        if (getHelperRank(h, 'ADULT', importAdultPeriod) && !matchedIds.has(h.id)) {
-          updates.set(h.id, { ...(updates.get(h.id) || {}), rankAdult: null });
+        if (getHelperRank(h, 'ADULT', importAdultPeriod) && !adultMap.has(h.id)) {
+          adultMap.set(h.id, null);
         }
       });
+      if (adultMap.size > 0) {
+        steps.push({
+          category: 'ADULT',
+          periodUpdates: { periodKey: importAdultPeriod, rankByHelperId: adultMap },
+          activateUpdatedPeriod: activateOnImport
+        });
+      }
     }
 
     if (youthPreview.length > 0) {
-      const matchedIds = new Set<string>();
+      const youthMap = new Map<string, string | null>();
       youthPreview.forEach(item => {
         if (item.matchedHelper) {
-          matchedIds.add(item.matchedHelper.id);
-          if (item.status === 'NEW' || item.status === 'CHANGED') {
-            updates.set(item.matchedHelper.id, {
-              ...(updates.get(item.matchedHelper.id) || {}),
-              rankYouth: item.rank
-            });
-          }
+          youthMap.set(item.matchedHelper.id, item.rank);
         }
       });
       helpers.forEach(h => {
-        if (getHelperRank(h, 'YOUTH', importYouthPeriod) && !matchedIds.has(h.id)) {
-          updates.set(h.id, { ...(updates.get(h.id) || {}), rankYouth: null });
+        if (getHelperRank(h, 'YOUTH', importYouthPeriod) && !youthMap.has(h.id)) {
+          youthMap.set(h.id, null);
         }
       });
+      if (youthMap.size > 0) {
+        steps.push({
+          category: 'YOUTH',
+          periodUpdates: { periodKey: importYouthPeriod, rankByHelperId: youthMap },
+          activateUpdatedPeriod: activateOnImport
+        });
+      }
     }
 
-    return updates;
-  }, [adultPreview, youthPreview, helpers, importAdultPeriod, importYouthPeriod]);
+    if (steps.length === 0) return [];
+    return buildRankingBatchUpdates(helpers, steps);
+  }, [adultPreview, youthPreview, helpers, importAdultPeriod, importYouthPeriod, activateOnImport]);
 
   const handleApplyImport = async () => {
-    if (countPendingUpdates.size === 0 || isSaving) return;
+    if (pendingImportPayloads.length === 0 || isSaving) return;
     setIsSaving(true);
     setSaveFeedback(null);
 
     try {
-      const batchPayloads: Helper[] = [];
-      for (const [helperId, patch] of countPendingUpdates.entries()) {
-        const target = helpers.find(h => h.id === helperId);
-        if (!target) continue;
-
-        let nextHelper: Helper = target;
-        if (patch.rankAdult !== undefined) {
-          nextHelper = buildHelperWithUpdatedPeriodRank(nextHelper, 'ADULT', importAdultPeriod, patch.rankAdult);
-        }
-        if (patch.rankYouth !== undefined) {
-          nextHelper = buildHelperWithUpdatedPeriodRank(nextHelper, 'YOUTH', importYouthPeriod, patch.rankYouth);
-        }
-        batchPayloads.push(nextHelper);
-      }
-
-      const res = await updateHelpersBulk(batchPayloads);
+      const res = await updateHelpersBulk(pendingImportPayloads);
       if (!res.success) {
         throw res.error || new Error('Batch-Update fehlgeschlagen');
       }
@@ -289,8 +282,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
           ? `${formatPeriodLabel(importAdultPeriod)} / ${formatPeriodLabel(importYouthPeriod)}`
           : formatPeriodLabel(adultPreview.length > 0 ? importAdultPeriod : importYouthPeriod);
 
+      const activeSuffix = activateOnImport ? ' (jetzt als aktuelle Rangliste aktiv)' : ' (im Archiv vorbereitet)';
+
       setSaveFeedback(
-        `✓ ${batchPayloads.length} ${batchPayloads.length === 1 ? 'Mitglied' : 'Mitglieder'} für ${targetPeriodLabel} gespeichert.`
+        `✓ ${pendingImportPayloads.length} ${pendingImportPayloads.length === 1 ? 'Mitglied' : 'Mitglieder'} für ${targetPeriodLabel} gespeichert${activeSuffix}.`
       );
       setAdultPasteText('');
       setYouthPasteText('');
@@ -305,15 +300,52 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     }
   };
 
-  const handleCopyFromPreviousPeriod = async (category: RankingCategory, sourcePeriod: RankingPeriodKey, targetPeriod: RankingPeriodKey) => {
+  const handleActivatePeriod = async (category: RankingCategory, periodToActivate: RankingPeriodKey) => {
+    if (!isAllowedToManage || isSaving) return;
+    setIsSaving(true);
+    setSaveFeedback(null);
+
+    try {
+      const payloads = buildRankingBatchUpdates(helpers, [
+        {
+          category,
+          explicitActivePeriod: periodToActivate
+        }
+      ]);
+
+      if (payloads.length > 0) {
+        const res = await updateHelpersBulk(payloads);
+        if (!res.success) throw res.error || new Error('Aktivierung fehlgeschlagen');
+      }
+
+      const categoryLabel = category === 'YOUTH' ? 'Jugend-Rangliste' : 'Erwachsenen-Rangliste';
+      setSaveFeedback(
+        `✓ "${formatPeriodLabel(periodToActivate)}" ist jetzt die aktuelle ${categoryLabel} für alle Sortierungen.`
+      );
+    } catch (err) {
+      console.error('Fehler beim Aktivieren der Rangliste:', err);
+      setSaveFeedback('⚠️ Fehler beim Aktivieren der Rangliste.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCopyFromPreviousPeriod = async (
+    category: RankingCategory,
+    sourcePeriod: RankingPeriodKey,
+    targetPeriod: RankingPeriodKey
+  ) => {
     if (!isAllowedToManage || isSaving) return;
     const sourceHelpers = helpers.filter(h => !!parseRankParts(getHelperRank(h, category, sourcePeriod)));
     if (sourceHelpers.length === 0) return;
 
     const categoryLabel = category === 'YOUTH' ? 'Jugend-Rangliste' : 'Erwachsenen-Rangliste';
+    const activationHint = activateOnImport
+      ? '\n\nSie wird dabei direkt als aktuelle Rangliste aktiviert.'
+      : '\n\nSie wird zunächst nur im Archiv vorbereitet (aktuelle Sortierung bleibt unverändert).';
     if (
       !window.confirm(
-        `Möchtest du alle ${sourceHelpers.length} Einträge der ${categoryLabel} aus "${formatPeriodLabel(sourcePeriod)}" als Basis in "${formatPeriodLabel(targetPeriod)}" übernehmen?`
+        `Möchtest du alle ${sourceHelpers.length} Einträge der ${categoryLabel} aus "${formatPeriodLabel(sourcePeriod)}" als Basis in "${formatPeriodLabel(targetPeriod)}" übernehmen?${activationHint}`
       )
     ) {
       return;
@@ -322,23 +354,28 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     setIsSaving(true);
     setSaveFeedback(null);
     try {
-      const sourceIds = new Set(sourceHelpers.map(h => h.id));
-      const payloads: Helper[] = [];
-
+      const copyMap = new Map<string, string | null>();
       sourceHelpers.forEach(h => {
-        const rank = getHelperRank(h, category, sourcePeriod) || null;
-        payloads.push(buildHelperWithUpdatedPeriodRank(h, category, targetPeriod, rank));
+        copyMap.set(h.id, getHelperRank(h, category, sourcePeriod) || null);
       });
-
-      // Falls in targetPeriod bereits abweichende Einträge lagen, diese bereinigen
       helpers.forEach(h => {
-        if (!sourceIds.has(h.id) && getHelperRank(h, category, targetPeriod)) {
-          payloads.push(buildHelperWithUpdatedPeriodRank(h, category, targetPeriod, null));
+        if (!copyMap.has(h.id) && getHelperRank(h, category, targetPeriod)) {
+          copyMap.set(h.id, null);
         }
       });
 
-      const res = await updateHelpersBulk(payloads);
-      if (!res.success) throw res.error || new Error('Kopieren fehlgeschlagen');
+      const payloads = buildRankingBatchUpdates(helpers, [
+        {
+          category,
+          periodUpdates: { periodKey: targetPeriod, rankByHelperId: copyMap },
+          activateUpdatedPeriod: activateOnImport
+        }
+      ]);
+
+      if (payloads.length > 0) {
+        const res = await updateHelpersBulk(payloads);
+        if (!res.success) throw res.error || new Error('Kopieren fehlgeschlagen');
+      }
 
       if (category === 'YOUTH') setViewYouthPeriod(targetPeriod);
       else setViewAdultPeriod(targetPeriod);
@@ -346,7 +383,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
       setActiveTab('VIEW');
 
       setSaveFeedback(
-        `✓ ${sourceHelpers.length} Einträge aus ${formatPeriodLabel(sourcePeriod)} in ${formatPeriodLabel(targetPeriod)} übernommen.`
+        `✓ ${sourceHelpers.length} Einträge aus ${formatPeriodLabel(sourcePeriod)} in ${formatPeriodLabel(targetPeriod)} übernommen${activateOnImport ? ' (jetzt aktiv)' : ' (im Archiv)'}.`
       );
     } catch (err) {
       console.error('Fehler beim Kopieren der Rangliste:', err);
@@ -376,18 +413,31 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     setSaveFeedback(null);
 
     try {
-      const payloads = targets.map(target =>
-        buildHelperWithUpdatedPeriodRank(target, category, targetPeriod, null)
-      );
-      const res = await updateHelpersBulk(payloads);
-      if (!res.success) throw res.error || new Error('Löschen fehlgeschlagen');
+      const clearMap = new Map<string, string | null>();
+      targets.forEach(t => clearMap.set(t.id, null));
 
-      // Falls andere befüllte Halbserien verbleiben, automatisch auf die neueste verbleibende wechseln
+      const payloads = buildRankingBatchUpdates(helpers, [
+        {
+          category,
+          periodUpdates: { periodKey: targetPeriod, rankByHelperId: clearMap }
+        }
+      ]);
+
+      if (payloads.length > 0) {
+        const res = await updateHelpersBulk(payloads);
+        if (!res.success) throw res.error || new Error('Löschen fehlgeschlagen');
+      }
+
+      // Falls andere befüllte Halbserien verbleiben, automatisch auf die aktive bzw. neueste verbleibende wechseln
       const remainingPeriods = (category === 'YOUTH' ? youthPopulatedPeriods : adultPopulatedPeriods).filter(
         p => p !== targetPeriod
       );
       if (remainingPeriods.length > 0) {
-        const fallbackPeriod = remainingPeriods[remainingPeriods.length - 1];
+        const currentClubActive = category === 'YOUTH' ? clubActiveYouthPeriod : clubActiveAdultPeriod;
+        const fallbackPeriod =
+          currentClubActive && currentClubActive !== targetPeriod && remainingPeriods.includes(currentClubActive)
+            ? currentClubActive
+            : remainingPeriods[remainingPeriods.length - 1];
         if (category === 'YOUTH') setViewYouthPeriod(fallbackPeriod);
         else setViewAdultPeriod(fallbackPeriod);
       }
@@ -402,6 +452,13 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   };
 
   const activeViewPeriodOptions = viewCategory === 'YOUTH' ? viewYouthOptions : viewAdultOptions;
+  const activeViewCount = viewCategory === 'YOUTH' ? youthRankedHelpers.length : adultRankedHelpers.length;
+  const isViewingActivePeriod = Boolean(
+    clubActiveForViewCategory && activePeriod === clubActiveForViewCategory && activeViewCount > 0
+  );
+  const canActivateViewedPeriod = Boolean(
+    isAllowedToManage && activeViewCount > 0 && activePeriod !== clubActiveForViewCategory
+  );
 
   return (
     <div className="fixed inset-0 bg-black/55 z-[120] flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
@@ -418,7 +475,8 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-gray-900 truncate">Vereins-Rangliste</h2>
               <p className="text-xs text-gray-500 truncate">
-                {formatPeriodLabel(activePeriod)} · Erwachsene ({adultRankedHelpers.length}) · Jugend ({youthRankedHelpers.length})
+                {formatPeriodLabel(activePeriod)}
+                {activeViewCount > 0 ? (isViewingActivePeriod ? ' (Aktuell)' : ' (Archiv)') : ''} · Erwachsene ({adultRankedHelpers.length}) · Jugend ({youthRankedHelpers.length})
               </p>
             </div>
           </div>
@@ -470,7 +528,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
 
           {activeTab === 'VIEW' ? (
             <div className="space-y-4">
-              {/* Umschalter Erwachsene / Jugend + Halbserien-Wahl + Suche */}
+              {/* Umschalter Erwachsene / Jugend + Halbserien-Wahl + Aktiv-Status + Suche */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex bg-gray-100 p-1 rounded-xl w-full sm:w-auto">
@@ -506,9 +564,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                       >
                         {activeViewPeriodOptions.map(period => {
                           const cnt = countForPeriod(viewCategory, period);
+                          const isClubActive = period === clubActiveForViewCategory;
                           return (
                             <option key={period} value={period}>
-                              {formatPeriodLabel(period)} ({cnt})
+                              {formatPeriodLabel(period)} ({cnt}){isClubActive ? ' · Aktuell' : ''}
                             </option>
                           );
                         })}
@@ -519,6 +578,29 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                       <Calendar className="w-3.5 h-3.5 text-amber-600" />
                       {formatPeriodLabel(activePeriod)}
                     </span>
+                  )}
+
+                  {isViewingActivePeriod && (
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl"
+                      title="Diese Rangliste wird aktuell überall in der App für Sortierungen verwendet"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Aktuell</span>
+                    </span>
+                  )}
+
+                  {canActivateViewedPeriod && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleActivatePeriod(viewCategory, activePeriod)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl transition-colors shadow-2xs disabled:opacity-50"
+                      title="Diese Halbserie als aktuelle Rangliste für alle Sortierungen in der App aktivieren"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Als aktuelle Rangliste aktivieren</span>
+                    </button>
                   )}
                 </div>
 
@@ -601,12 +683,16 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                           ? getHelperRank(h, viewCategory, previousViewPeriod)
                           : undefined;
                         const secondaryCategory: RankingCategory = viewCategory === 'YOUTH' ? 'ADULT' : 'YOUTH';
-                        const secondaryEffectivePeriod = resolveEffectivePeriodForTarget(
-                          helpers,
-                          secondaryCategory,
-                          activePeriod
-                        );
-                        const secondaryRank = getHelperRank(h, secondaryCategory, secondaryEffectivePeriod);
+                        const secondaryPopulated =
+                          secondaryCategory === 'YOUTH' ? youthPopulatedPeriods : adultPopulatedPeriods;
+                        const secondaryClubActive =
+                          secondaryCategory === 'YOUTH' ? clubActiveYouthPeriod : clubActiveAdultPeriod;
+                        const secondaryPeriod = secondaryPopulated.includes(activePeriod)
+                          ? activePeriod
+                          : secondaryClubActive;
+                        const secondaryRank = secondaryPeriod
+                          ? getHelperRank(h, secondaryCategory, secondaryPeriod)
+                          : undefined;
                         const secondaryLabel = viewCategory === 'YOUTH' ? 'Erw.' : 'Jug.';
                         return (
                           <tr key={h.id} className="hover:bg-blue-50/40 transition-colors">
@@ -653,10 +739,28 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 leading-relaxed">
-                <strong>So funktioniert&apos;s:</strong> Wähle die <strong>Ziel-Halbserie</strong> (z. B. <em>Rückrunde 26/27</em>) und füge die Tabelle aus click-TT / myTischtennis unter <em>Mannschaftsmeldungen</em> (<kbd className="px-1 py-0.5 bg-white border border-blue-200 rounded">Cmd+C</kbd>) unten ein. Bestehende Ranglisten anderer Halbserien (z. B. <em>Vorrunde 26/27</em>) bleiben unberührt erhalten.
+                <strong>So funktioniert&apos;s:</strong> Wähle die <strong>Ziel-Halbserie</strong> (z. B. <em>Rückrunde 26/27</em>) und füge die Tabelle aus click-TT / myTischtennis unter <em>Mannschaftsmeldungen</em> (<kbd className="px-1 py-0.5 bg-white border border-blue-200 rounded">Cmd+C</kbd>) unten ein. Bestehende Ranglisten anderer Halbserien (z. B. <em>Vorrunde 26/27</em>) bleiben im Archiv erhalten.
               </div>
+
+              {/* Option: Direkt als aktuelle Rangliste aktivieren vs. nur im Archiv vorbereiten */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={activateOnImport}
+                  onChange={e => setActivateOnImport(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer"
+                />
+                <div className="text-xs text-emerald-950 leading-snug">
+                  <span className="font-bold">Direkt als aktuelle Rangliste aktivieren</span>
+                  <p className="text-emerald-800 mt-0.5">
+                    {activateOnImport
+                      ? 'Alle Sortierungen in der App (Mitglieder, Teams, Saisonplanung, Kalender) nutzen sofort diese neue Rangliste; abgemeldete Spieler werden automatisch ohne aktiven Rang ans Ende sortiert.'
+                      : 'Die Liste wird zunächst nur im Archiv gespeichert – aktuelle Sortierungen und Rundenwechsel-Hinweise ändern sich erst, wenn du sie im Reiter „Ansehen“ aktivierst.'}
+                  </p>
+                </div>
+              </label>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* FELD 1: ERWACHSENE */}
@@ -671,9 +775,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                     >
                       {adultPeriodOptions.map(p => {
                         const cnt = countForPeriod('ADULT', p);
+                        const isClubActive = p === clubActiveAdultPeriod && cnt > 0;
                         return (
                           <option key={p} value={p}>
-                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt})` : '(neu)'}
+                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt}${isClubActive ? ' · Aktuell' : ''})` : '(neu)'}
                           </option>
                         );
                       })}
@@ -779,9 +884,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                     >
                       {youthPeriodOptions.map(p => {
                         const cnt = countForPeriod('YOUTH', p);
+                        const isClubActive = p === clubActiveYouthPeriod && cnt > 0;
                         return (
                           <option key={p} value={p}>
-                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt})` : '(neu)'}
+                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt}${isClubActive ? ' · Aktuell' : ''})` : '(neu)'}
                           </option>
                         );
                       })}
@@ -884,8 +990,8 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
           {activeTab === 'IMPORT' ? (
             <>
               <span className="text-xs text-gray-500">
-                {countPendingUpdates.size > 0
-                  ? `${countPendingUpdates.size} ${countPendingUpdates.size === 1 ? 'Änderung' : 'Änderungen'} bereit zum Speichern`
+                {pendingImportPayloads.length > 0
+                  ? `${pendingImportPayloads.length} ${pendingImportPayloads.length === 1 ? 'Mitglieds-Akte' : 'Mitglieds-Akten'} bereit zum Speichern`
                   : 'Füge oben eine Tabelle ein, um Änderungen zu prüfen.'}
               </span>
               <div className="flex items-center gap-2 ml-auto">
@@ -898,12 +1004,12 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={countPendingUpdates.size === 0 || isSaving}
+                  disabled={pendingImportPayloads.length === 0 || isSaving}
                   onClick={handleApplyImport}
                   className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
-                  {isSaving ? 'Speichert...' : `${countPendingUpdates.size} Ränge jetzt übernehmen`}
+                  {isSaving ? 'Speichert...' : `${pendingImportPayloads.length} Änderungen übernehmen`}
                 </button>
               </div>
             </>

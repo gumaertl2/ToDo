@@ -1,3 +1,4 @@
+// [2026-12-09] [15:51] - BUGFIX: Manuelle Rang-Änderungen im Mitglieds-Formular werden über 'syncManualHelperRankFields' synchron in die aktuell aktive Halbserien-Rangliste geschrieben.
 // [2026-11-25] - FEATURE: Optionale Ranglisten-Felder ('rankAdult', 'rankYouth') für die manuelle Pflege integriert.
 // [2026-10-08] - FEATURE: Adressfelder (Strasse, PLZ, Ort) inklusive aufklappbarem Akkordeon und Google-Maps-Navi-Button integriert.
 // [2026-07-28] - TS-FIX: Ungenutzten Import 'FileSignature' entfernt (TS6133).
@@ -9,6 +10,7 @@ import { useClubStore } from '../../store/useClubStore';
 import type { Helper } from '../../core/types/models';
 import { X, Save, AlertTriangle, AlertCircle, ShieldCheck, RefreshCw, FolderOpen, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
 import { DSGVO_CONFIG } from '../../config/dsgvoConfig';
+import { syncManualHelperRankFields } from './utils/rankingUtils';
 
 interface HelperFormModalProps {
   onClose: () => void;
@@ -149,8 +151,7 @@ export const HelperFormModal: React.FC<HelperFormModalProps> = ({ onClose, exist
       plz: plz.trim() || undefined,
       ort: ort.trim() || undefined,
 
-      rankAdult: rankAdult.trim(),
-      rankYouth: rankYouth.trim(),
+      ...syncManualHelperRankFields(existingHelper, helpers, rankAdult, rankYouth),
       
       hasWrittenDsgvoConsent,
       hasYouthWorkClearance,

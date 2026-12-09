@@ -1,3 +1,4 @@
+// [2026-12-09] [15:52] - REFACTOR & BUGFIX: Kader-Sortierung und Rundenwechsel-Trigger prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass vorab im Archiv vorbereitete Ranglisten keinen Rundenwechsel triggern und abgemeldete Spieler ohne Alt-Rang ans Ende sortiert werden.
 // [2026-12-09] [13:12] - UX-FEATURE: Reine Verteiler-Gruppen ('isGroupOnly', z. B. "Abteilungsleitung") optisch von Spielbetriebs-Mannschaften getrennt unter "Gruppen & Verteiler" eingeordnet sowie 'Saison planen', 'Stamm' und 'Captain' auf Gruppen-Kacheln ausgeblendet.
 // [2026-12-09] [11:50] - UX & SEC: Rundenwechsel-Button erscheint nur bei tatsächlich neu eingespielter Halbserien-Rangliste, verschwindet nach Durchführung pro Team sofort wieder und ist für Admins/Vorstand sowie den jeweiligen Mannschaftsführer sichtbar.
 // [2026-12-09] [11:21] - FEATURE: Admin-Button "Rundenwechsel" (TeamRoundTransitionModal) in Mannschafts-Kacheln mit verknüpftem Spielplan-Abo integriert (Vorrunde einfrieren & Rückrunden-Stammkader per Smart-Merge anwenden).
@@ -25,7 +26,7 @@ import {
   compareHelpersByRank,
   comparePeriodKeys,
   formatPeriodLabel,
-  getLatestPopulatedPeriod,
+  getClubActivePeriods,
   inferTeamRankingCategory
 } from '../utils/rankingUtils';
 
@@ -117,6 +118,7 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
 
   const matchTeams = useMemo(() => teams.filter(t => !t.isGroupOnly), [teams]);
   const verteilerGroups = useMemo(() => teams.filter(t => Boolean(t.isGroupOnly)), [teams]);
+  const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
 
   const renderTeamCard = (team: Team) => {
     const isPureGroup = Boolean(team.isGroupOnly);
@@ -125,7 +127,7 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
       .filter(h => h.teamIds?.includes(team.id))
       .sort((a, b) =>
         !isPureGroup && memberSortMode === 'rank'
-          ? compareHelpersByRank(a, b, teamCategory)
+          ? compareHelpersByRank(a, b, teamCategory, activePeriods)
           : (a.name || '').localeCompare(b.name || '', 'de')
       );
 
@@ -136,14 +138,16 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
     const showMatrixButton = !isPureGroup && (hasFooterAccess || isTeamMember);
     const showCardFooter = isPureGroup ? canManageMitglieder : showMatrixButton;
     const hasLinkedMatchSub = !isPureGroup && calendarSubscriptions.some(sub => sub.reminderRecipientTeamIds?.includes(team.id));
-    const latestCategoryPeriod = !isPureGroup ? getLatestPopulatedPeriod(helpers, teamCategory) : undefined;
+    const activeCategoryPeriod = !isPureGroup
+      ? (teamCategory === 'YOUTH' ? activePeriods.youthPeriod : activePeriods.adultPeriod)
+      : undefined;
     const appliedPeriod = team.appliedRankingPeriod || LEGACY_INITIAL_PERIOD;
     const hasPendingRoundTransition = !!(
       !isPureGroup &&
       hasFooterAccess &&
       hasLinkedMatchSub &&
-      latestCategoryPeriod &&
-      comparePeriodKeys(latestCategoryPeriod, appliedPeriod) > 0
+      activeCategoryPeriod &&
+      comparePeriodKeys(activeCategoryPeriod, appliedPeriod) > 0
     );
 
     return (
@@ -250,7 +254,7 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
             )}
 
             {/* Einmaliger Rundenwechsel-Hinweis für Admins/Vorstand & den jeweiligen MF */}
-            {hasPendingRoundTransition && latestCategoryPeriod && (
+            {hasPendingRoundTransition && activeCategoryPeriod && (
               <button
                 type="button"
                 onClick={() => setTransitionTeam(team)}
@@ -258,7 +262,7 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
                 title="Vorrunde einfrieren & neuen Stammkader verlustfrei anwenden"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
-                Rundenwechsel ({formatPeriodLabel(latestCategoryPeriod)})
+                Rundenwechsel ({formatPeriodLabel(activeCategoryPeriod)})
               </button>
             )}
 

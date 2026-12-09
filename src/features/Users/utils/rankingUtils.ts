@@ -1,4 +1,5 @@
-// [2026-12-09] [11:14] - FEATURE: Halbjahres-Ranglisten-Architektur ('YYYY-YYYY_VR' / 'YYYY-YYYY_RR', z. B. 'Vorrunde 26/27', 'Rückrunde 26/27') mit automatischer Spieltags-Zuordnung, verlustfreier Bestandsdaten-Migration ('2026-2027_VR') und Perioden-Abgleich ergänzt.
+// [2026-12-09] [15:49] - REFACTOR & BUGFIX: Vereinfachung auf eine zentrale aktive Rangliste ('getActiveRankingPeriod', 'buildRankingBatchUpdates') für alle App-Sortierungen + Historien-Archiv im Ranglisten-Modal; Kantenfall abgemeldeter Spieler beim Wechsel auf eine neue Halbserie (striktes Leeren des aktiven Rangs bei Erhalt der Vorrunden-Historie) behoben.
+// [2026-12-09] [11:14] - FEATURE: Halbjahres-Ranglisten-Architektur ('YYYY-YYYY_VR' / 'YYYY-YYYY_RR', z. B. 'Vorrunde 26/27', 'Rückrunde 26/27') mit verlustfreier Bestandsdaten-Migration ('2026-2027_VR') und Perioden-Abgleich ergänzt.
 // [2026-11-25] - UX-IMPROVEMENT: Nachname + Vornamen-Teilwort-Matching ergänzt (z. B. "Hans Jörg Herlan" <-> "Jörg Herlan").
 // [2026-11-25] - FEATURE: Zentrale Ranglisten-Logik (numerische Sortierung 1.1 < 2.1 < 10.1, Team-Kategorie-Erkennung für Erwachsene/Jugend sowie Copy-Paste-Parser für click-TT Meldungen).
 // src/features/Users/utils/rankingUtils.ts
@@ -30,6 +31,24 @@ export interface ParsedPeriodKey {
   startYear: number;
   endYear: number;
   half: RankingHalfSeries;
+}
+
+export interface ActiveRankingPeriods {
+  adultPeriod?: RankingPeriodKey;
+  youthPeriod?: RankingPeriodKey;
+}
+
+export interface CategoryRankingUpdateStep {
+  category: RankingCategory;
+  /** Optionale Rang-Änderungen innerhalb einer Ziel-Halbserie (`null` entfernt den Spieler aus dieser Halbserie). */
+  periodUpdates?: {
+    periodKey: RankingPeriodKey;
+    rankByHelperId: Map<string, string | null>;
+  };
+  /** Wenn `true`, wird `periodUpdates.periodKey` gleichzeitig als neue aktuelle Rangliste aktiviert. */
+  activateUpdatedPeriod?: boolean;
+  /** Explizite Wahl der aktiven Halbserie (z. B. beim manuellen Umschalten oder nach Löschen der aktiven Liste). */
+  explicitActivePeriod?: RankingPeriodKey | null;
 }
 
 /** Parst einen Perioden-Schlüssel wie "2026-2027_VR" oder "2026-2027_RR". */
@@ -75,23 +94,13 @@ export const formatPeriodShortLabel = (key: RankingPeriodKey): string => {
   return `${parsed.half} ${yy1}/${yy2}`;
 };
 
-/** Ermittelt die Halbserie ('VR' | 'RR') eines Kalender-/ICS-Spiels aus Beschreibung oder Datum. */
+/** Ermittelt die Halbserie ('VR' | 'RR') eines Kalender-/ICS-Spiels aus Beschreibung oder Datum (für den Rundenwechsel-Assistenten). */
 export const detectEventHalfSeries = (event: { startTime: number; description?: string }): RankingHalfSeries => {
   const desc = (event.description || '').toLowerCase();
   if (desc.includes('rückrunde') || desc.includes('rueckrunde')) return 'RR';
   if (desc.includes('vorrunde')) return 'VR';
   const month = new Date(event.startTime).getMonth();
   return month >= 6 ? 'VR' : 'RR';
-};
-
-/** Ermittelt den exakten Perioden-Schlüssel (z. B. "2026-2027_VR" oder "2026-2027_RR") eines Spiels. */
-export const getEventRankingPeriod = (event: { startTime: number; description?: string }): RankingPeriodKey => {
-  const date = new Date(event.startTime);
-  const month = date.getMonth(); // 0 = Jan, 6 = Jul (Saisonwechsel im Tischtennis)
-  const year = date.getFullYear();
-  const season = month >= 6 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
-  const half = detectEventHalfSeries(event);
-  return `${season}_${half}`;
 };
 
 /** Liefert den aktuellen Standard-Periodenschlüssel anhand des heutigen Datums. */
@@ -158,7 +167,55 @@ export const getLatestPopulatedPeriod = (helpers: Helper[], category: RankingCat
   return populated.length > 0 ? populated[populated.length - 1] : undefined;
 };
 
-/** Liefert die im Dropdown auswählbaren Halbserien (alle vorhandenen Historien-Perioden + aktuelles & nächstes Spieljahr). */
+/**
+ * Ermittelt die vereinsweit als "Aktuell" aktivierte Halbserie einer Kategorie:
+ * - Nutzt vorrangig die explizit gespeicherte Wahl ('activeAdultRankPeriod' / 'activeYouthRankPeriod'), sofern diese befüllt existiert.
+ * - Fällt für Bestandsdaten ohne explizite Wahl automatisch auf die zeitlich neueste befüllte Halbserie zurück.
+ */
+export const getActiveRankingPeriod = (
+  helpers: Helper[],
+  category: RankingCategory
+): RankingPeriodKey | undefined => {
+  const populated = getPopulatedPeriods(helpers, category);
+  if (populated.length === 0) return undefined;
+
+  const populatedSet = new Set(populated);
+  const stats = new Map<string, { count: number; latestTs: number }>();
+
+  (helpers ?? []).forEach(h => {
+    const candidate = category === 'YOUTH' ? h.activeYouthRankPeriod : h.activeAdultRankPeriod;
+    if (!candidate || !populatedSet.has(candidate)) return;
+    const prev = stats.get(candidate) || { count: 0, latestTs: 0 };
+    stats.set(candidate, {
+      count: prev.count + 1,
+      latestTs: Math.max(prev.latestTs, h.lastActivityAt || 0)
+    });
+  });
+
+  if (stats.size > 0) {
+    let bestPeriod: string | undefined;
+    let bestTs = -1;
+    let bestCount = -1;
+    stats.forEach((val, key) => {
+      if (val.latestTs > bestTs || (val.latestTs === bestTs && val.count > bestCount)) {
+        bestPeriod = key;
+        bestTs = val.latestTs;
+        bestCount = val.count;
+      }
+    });
+    if (bestPeriod) return bestPeriod;
+  }
+
+  return populated[populated.length - 1];
+};
+
+/** Liefert beide vereinsweit aktiven Halbserien (Erwachsene & Jugend) gebündelt für Sortierungen & Anzeigen. */
+export const getClubActivePeriods = (helpers: Helper[]): ActiveRankingPeriods => ({
+  adultPeriod: getActiveRankingPeriod(helpers, 'ADULT'),
+  youthPeriod: getActiveRankingPeriod(helpers, 'YOUTH')
+});
+
+/** Liefert die im Import-Dropdown auswählbaren Halbserien (vorhandene Historie + aktuelles & nächstes Spieljahr). */
 export const getSelectablePeriods = (
   helpers: Helper[],
   category: RankingCategory,
@@ -184,83 +241,187 @@ export const getSelectablePeriods = (
 };
 
 /**
- * Löst für einen Ziel-Zeitpunkt (z. B. Kalenderspiel) die anzuzeigende Halbserie auf:
- * - Exakter Treffer, falls diese Halbserie bereits eingespielt ist.
- * - Liegt das Spiel in einer noch NICHT eingespielten Zukunfts-Halbserie, wird auf die zuletzt gültige Liste zurückgefallen.
- * - Wurde eine alte historische Halbserie bewusst gelöscht, bleibt sie ehrlich leer (kein Unterschieben neuerer Listen).
+ * Liest den Rang eines Mitglieds:
+ * - Mit `periodKey`: strikt aus genau dieser Halbserie (ist der Spieler dort abgemeldet, liefert die Funktion `undefined` – niemals einen Alt-Rang aus der Vorrunde!).
+ * - Ohne `periodKey`: aus der aktuell aktivierten Rangliste (`activeAdultRankPeriod`/`activeYouthRankPeriod` bzw. `rankAdult`/`rankYouth`).
  */
-export const resolveEffectivePeriodForTarget = (
-  helpers: Helper[],
-  category: RankingCategory,
-  targetPeriod?: RankingPeriodKey
-): RankingPeriodKey | undefined => {
-  const populated = getPopulatedPeriods(helpers, category);
-  if (!targetPeriod) {
-    return populated.length > 0 ? populated[populated.length - 1] : undefined;
-  }
-  if (populated.includes(targetPeriod)) {
-    return targetPeriod;
-  }
-  const latest = populated.length > 0 ? populated[populated.length - 1] : undefined;
-  if (latest && comparePeriodKeys(targetPeriod, latest) > 0) {
-    return latest;
-  }
-  return targetPeriod;
-};
-
-/** Liest den Rang eines Mitglieds (entweder für eine konkrete Halbserie oder den aktuell neuesten aktiven Rang). */
 export const getHelperRank = (
   helper: Helper,
   category: RankingCategory,
   periodKey?: RankingPeriodKey
 ): string | undefined => {
   const map = getHelperPeriodRankMap(helper, category);
-  if (periodKey) {
+  if (periodKey !== undefined) {
     return map[periodKey];
   }
-  const keys = Object.keys(map).sort(comparePeriodKeys);
-  if (keys.length > 0) {
-    return map[keys[keys.length - 1]];
+  const explicitActive = category === 'YOUTH' ? helper.activeYouthRankPeriod : helper.activeAdultRankPeriod;
+  if (explicitActive) {
+    return map[explicitActive];
   }
   const direct = category === 'YOUTH' ? helper.rankYouth : helper.rankAdult;
   return direct && parseRankParts(direct) ? direct.trim() : undefined;
 };
 
+const areRankMapsEqual = (a: Record<string, string> | undefined, b: Record<string, string>): boolean => {
+  if (!a) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return bKeys.every(k => (a[k] || '').trim() === b[k]);
+};
+
 /**
- * Erzeugt ein aktualisiertes Helper-Objekt nach Setzen/Löschen eines Rangs in einer bestimmten Halbserie
- * und synchronisiert 'rankAdult'/'rankYouth' automatisch mit der neuesten befüllten Halbserie dieses Mitglieds.
+ * Berechnet alle geänderten Helper-Dokumente für einen Ranglisten-Import, eine 1-Klick-Übernahme,
+ * einen Wechsel der aktiven Halbserie oder das Löschen einer Halbserie.
+ *
+ * Kantenfall-Schutz ("abgemeldeter Spieler"):
+ * Sobald eine neue Halbserie als "Aktuell" aktiviert wird, wird `rankAdult` bzw. `rankYouth` bei ALLEN Mitgliedern
+ * strikt gegen diese aktive Halbserie abgeglichen. Ein Spieler aus der Vorrunde, der in der Rückrunde nicht mehr
+ * gemeldet ist, behält seinen Vorrunden-Eintrag im Archiv (`rank*ByPeriod`), bekommt aber `rankAdult: ""` gesetzt
+ * und steht in allen aktiven Listen ohne Rang am Ende.
  */
-export const buildHelperWithUpdatedPeriodRank = (
-  helper: Helper,
-  category: RankingCategory,
-  periodKey: RankingPeriodKey,
-  newRank: string | null
-): Helper => {
-  const nextMap = { ...getHelperPeriodRankMap(helper, category) };
-  if (newRank && parseRankParts(newRank)) {
-    nextMap[periodKey] = newRank.trim();
-  } else {
-    delete nextMap[periodKey];
+export const buildRankingBatchUpdates = (
+  helpers: Helper[],
+  steps: CategoryRankingUpdateStep[],
+  nowMs: number = Date.now()
+): Helper[] => {
+  let workingHelpers = [...(helpers ?? [])];
+  const changedIds = new Set<string>();
+
+  for (const step of steps) {
+    const { category, periodUpdates, activateUpdatedPeriod, explicitActivePeriod } = step;
+    const tempMaps = new Map<string, Record<string, string>>();
+    const populatedSet = new Set<string>();
+
+    workingHelpers.forEach(h => {
+      const nextMap = { ...getHelperPeriodRankMap(h, category) };
+      if (periodUpdates && periodUpdates.rankByHelperId.has(h.id)) {
+        const candidateRank = periodUpdates.rankByHelperId.get(h.id);
+        if (candidateRank && parseRankParts(candidateRank)) {
+          nextMap[periodUpdates.periodKey] = candidateRank.trim();
+        } else {
+          delete nextMap[periodUpdates.periodKey];
+        }
+      }
+      tempMaps.set(h.id, nextMap);
+      Object.keys(nextMap).forEach(k => populatedSet.add(k));
+    });
+
+    const nextPopulated = Array.from(populatedSet).sort(comparePeriodKeys);
+    const latestRemaining = nextPopulated.length > 0 ? nextPopulated[nextPopulated.length - 1] : undefined;
+    const prevActive = getActiveRankingPeriod(workingHelpers, category);
+
+    let targetActivePeriod: RankingPeriodKey | undefined;
+    if (explicitActivePeriod !== undefined) {
+      targetActivePeriod =
+        explicitActivePeriod && populatedSet.has(explicitActivePeriod)
+          ? explicitActivePeriod
+          : latestRemaining;
+    } else if (activateUpdatedPeriod && periodUpdates) {
+      targetActivePeriod = populatedSet.has(periodUpdates.periodKey)
+        ? periodUpdates.periodKey
+        : latestRemaining;
+    } else if (prevActive && populatedSet.has(prevActive)) {
+      targetActivePeriod = prevActive;
+    } else {
+      targetActivePeriod = latestRemaining;
+    }
+
+    workingHelpers = workingHelpers.map(h => {
+      const nextMap = tempMaps.get(h.id) || {};
+      const prevRawMap = category === 'YOUTH' ? h.rankYouthByPeriod : h.rankAdultByPeriod;
+      const prevRank = (category === 'YOUTH' ? h.rankYouth : h.rankAdult) || '';
+      const prevActiveField = (category === 'YOUTH' ? h.activeYouthRankPeriod : h.activeAdultRankPeriod) || '';
+
+      const nextActiveRank = targetActivePeriod ? (nextMap[targetActivePeriod] || '') : '';
+      const hasAnyCategoryData =
+        Object.keys(nextMap).length > 0 ||
+        Boolean(prevRank) ||
+        Boolean(prevActiveField) ||
+        Boolean(prevRawMap && Object.keys(prevRawMap).length > 0);
+
+      if (!hasAnyCategoryData) {
+        return h;
+      }
+
+      const nextActiveField = Object.keys(nextMap).length > 0 && targetActivePeriod ? targetActivePeriod : (targetActivePeriod || '');
+      const mapChanged = !areRankMapsEqual(prevRawMap, nextMap);
+      const rankChanged = prevRank !== nextActiveRank;
+      const activePeriodChanged = prevActiveField !== nextActiveField;
+
+      if (!mapChanged && !rankChanged && !activePeriodChanged) {
+        return h;
+      }
+
+      changedIds.add(h.id);
+      if (category === 'YOUTH') {
+        return {
+          ...h,
+          rankYouthByPeriod: nextMap,
+          rankYouth: nextActiveRank,
+          activeYouthRankPeriod: nextActiveField,
+          lastActivityAt: nowMs
+        };
+      }
+      return {
+        ...h,
+        rankAdultByPeriod: nextMap,
+        rankAdult: nextActiveRank,
+        activeAdultRankPeriod: nextActiveField,
+        lastActivityAt: nowMs
+      };
+    });
   }
 
-  const remainingKeys = Object.keys(nextMap).sort(comparePeriodKeys);
-  const latestRank = remainingKeys.length > 0 ? nextMap[remainingKeys[remainingKeys.length - 1]] : '';
+  return workingHelpers.filter(h => changedIds.has(h.id));
+};
 
-  if (category === 'YOUTH') {
-    return {
-      ...helper,
-      rankYouthByPeriod: nextMap,
-      rankYouth: latestRank,
-      lastActivityAt: Date.now()
-    };
+/** Synchronisiert manuelle Einzel-Änderungen im Mitglieds-Formular mit der aktuell aktiven Halbserien-Map. */
+export const syncManualHelperRankFields = (
+  existingHelper: Helper | undefined,
+  allHelpers: Helper[],
+  manualAdultRank: string,
+  manualYouthRank: string
+): Pick<
+  Helper,
+  'rankAdult' | 'rankYouth' | 'rankAdultByPeriod' | 'rankYouthByPeriod' | 'activeAdultRankPeriod' | 'activeYouthRankPeriod'
+> => {
+  const cleanAdult = parseRankParts(manualAdultRank) ? manualAdultRank.trim() : '';
+  const cleanYouth = parseRankParts(manualYouthRank) ? manualYouthRank.trim() : '';
+
+  const activeAdultPeriod = getActiveRankingPeriod(allHelpers, 'ADULT') || (cleanAdult ? getCurrentDefaultPeriodKey() : undefined);
+  const activeYouthPeriod = getActiveRankingPeriod(allHelpers, 'YOUTH') || (cleanYouth ? getCurrentDefaultPeriodKey() : undefined);
+
+  const adultMap = existingHelper ? { ...getHelperPeriodRankMap(existingHelper, 'ADULT') } : {};
+  if (activeAdultPeriod) {
+    if (cleanAdult) adultMap[activeAdultPeriod] = cleanAdult;
+    else delete adultMap[activeAdultPeriod];
   }
 
-  return {
-    ...helper,
-    rankAdultByPeriod: nextMap,
-    rankAdult: latestRank,
-    lastActivityAt: Date.now()
+  const youthMap = existingHelper ? { ...getHelperPeriodRankMap(existingHelper, 'YOUTH') } : {};
+  if (activeYouthPeriod) {
+    if (cleanYouth) youthMap[activeYouthPeriod] = cleanYouth;
+    else delete youthMap[activeYouthPeriod];
+  }
+
+  const result: Pick<
+    Helper,
+    'rankAdult' | 'rankYouth' | 'rankAdultByPeriod' | 'rankYouthByPeriod' | 'activeAdultRankPeriod' | 'activeYouthRankPeriod'
+  > = {
+    rankAdult: cleanAdult,
+    rankYouth: cleanYouth
   };
+
+  if (Object.keys(adultMap).length > 0 || existingHelper?.rankAdultByPeriod !== undefined) {
+    result.rankAdultByPeriod = adultMap;
+    if (activeAdultPeriod) result.activeAdultRankPeriod = activeAdultPeriod;
+  }
+  if (Object.keys(youthMap).length > 0 || existingHelper?.rankYouthByPeriod !== undefined) {
+    result.rankYouthByPeriod = youthMap;
+    if (activeYouthPeriod) result.activeYouthRankPeriod = activeYouthPeriod;
+  }
+
+  return result;
 };
 
 /** Vergleicht zwei Rang-Strings numerisch (1.1 < 1.2 < 2.1 < 10.1). Fehlendes Feld landet am Ende. */
@@ -287,15 +448,15 @@ export const inferTeamRankingCategory = (team?: Pick<Team, 'name' | 'rankingCate
   return 'ADULT';
 };
 
-/** Sortiert zwei Mitglieder nach Rangliste (ADULT, YOUTH oder COMBINED; optional für eine bestimmte Halbserie). */
+/** Sortiert zwei Mitglieder nach der aktuell gültigen Vereins-Rangliste (ADULT, YOUTH oder COMBINED). */
 export const compareHelpersByRank = (
   a: Helper,
   b: Helper,
   mode: RankingSortMode = 'ADULT',
-  periodOptions?: { adultPeriod?: RankingPeriodKey; youthPeriod?: RankingPeriodKey }
+  activePeriods?: ActiveRankingPeriods
 ): number => {
-  const adultPeriod = periodOptions?.adultPeriod;
-  const youthPeriod = periodOptions?.youthPeriod;
+  const adultPeriod = activePeriods?.adultPeriod;
+  const youthPeriod = activePeriods?.youthPeriod;
 
   if (mode === 'COMBINED') {
     const rankAAdult = getHelperRank(a, 'ADULT', adultPeriod);
@@ -342,7 +503,7 @@ export const compareHelpersByRank = (
   if (hasPrimaryA) return -1;
   if (hasPrimaryB) return 1;
 
-  // Fallback auf die jeweils andere Rangliste, falls nur dort ein Rang gepflegt ist
+  // Fallback auf die jeweils andere aktive Rangliste, falls nur dort ein Rang gepflegt ist
   const fallbackA = getHelperRank(a, mode === 'YOUTH' ? 'ADULT' : 'YOUTH', fallbackPeriod);
   const fallbackB = getHelperRank(b, mode === 'YOUTH' ? 'ADULT' : 'YOUTH', fallbackPeriod);
   const cmpFallback = compareRankStrings(fallbackA, fallbackB);
@@ -504,7 +665,7 @@ export const matchRankingEntriesToHelpers = (
       };
     }
 
-    const previousRank = getHelperRank(matched, category, targetPeriod);
+    const previousRank = targetPeriod ? getHelperRank(matched, category, targetPeriod) : getHelperRank(matched, category);
     const comparisonRank = comparisonPeriod ? getHelperRank(matched, category, comparisonPeriod) : previousRank;
 
     let status: RankMatchPreviewItem['status'] = 'NEW';

@@ -1,3 +1,4 @@
+// [2026-12-09] [15:53] - REFACTOR: Kader-Sortierung in WhatsApp-Spieltagserinnerungen nutzt einheitlich die vereinsweit aktive Rangliste ('getClubActivePeriods').
 // [2026-12-09] [11:23] - FEATURE: Kader-Sortierung in WhatsApp-Spieltagserinnerungen nutzt automatisch die zur Halbserie des Spiels gehörende Rangliste ('Vorrunde' vs. 'Rückrunde').
 // [2026-11-25] - FEATURE: Kader-Namen im WhatsApp-Erinnerungstext werden nach Team-Rangliste statt alphabetisch sortiert.
 // [2026-10-20] - FEATURE: Logistik-Informationen (Betreuer, Fahrer, Abfahrtszeit) aus dem Lineup werden nun automatisch in den WhatsApp-Erinnerungstext inkludiert.
@@ -11,9 +12,8 @@ import { useClubStore } from '../../../store/useClubStore';
 import { generateStableEventId } from '../../Users/hooks/useMatchLineupMatrix';
 import {
   compareHelpersByRank,
-  getEventRankingPeriod,
-  inferTeamRankingCategory,
-  resolveEffectivePeriodForTarget
+  getClubActivePeriods,
+  inferTeamRankingCategory
 } from '../../Users/utils/rankingUtils';
 
 export type ReminderModelType = 'calendarEvent' | 'task' | 'event' | 'subscription';
@@ -429,6 +429,7 @@ export const useRemindersData = () => {
 
     // 4. KALENDER-ABOS / ICS (Strikte Mitternachtsregel)
     if (calendarSubscriptions) {
+      const activePeriods = getClubActivePeriods(helpers);
       calendarSubscriptions.forEach(sub => {
         if (sub.isActive && sub.cachedEvents) {
           const leadDays = Number(sub.reminderLeadDays) || 0;
@@ -473,17 +474,9 @@ export const useRemindersData = () => {
               const storeLineup = (matchLineups || []).find(m => m.id === safeEventId);
               const activePlayerIds = storeLineup ? storeLineup.lineupHelperIds : (teamContext.defaultLineupHelperIds || []);
               const teamRankingCategory = inferTeamRankingCategory(teamContext);
-              const eventPeriod = getEventRankingPeriod(cachedEv);
-              const effectiveAdultPeriod = resolveEffectivePeriodForTarget(helpers, 'ADULT', eventPeriod);
-              const effectiveYouthPeriod = resolveEffectivePeriodForTarget(helpers, 'YOUTH', eventPeriod);
               const activePlayers = helpers
                 .filter(h => activePlayerIds.includes(h.id))
-                .sort((a, b) =>
-                  compareHelpersByRank(a, b, teamRankingCategory, {
-                    adultPeriod: effectiveAdultPeriod,
-                    youthPeriod: effectiveYouthPeriod
-                  })
-                );
+                .sort((a, b) => compareHelpersByRank(a, b, teamRankingCategory, activePeriods));
 
               // --- LOGISTIK (Betreuer, Fahrer, Abfahrt) ---
               const betreuerIds = storeLineup?.betreuerHelperIds || [];

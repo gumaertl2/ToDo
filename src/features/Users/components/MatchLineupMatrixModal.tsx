@@ -1,3 +1,4 @@
+// [2026-12-09] [15:53] - REFACTOR: Runden-Filter ('Gesamt | Vorrunde | Rückrunde') entfernt; Saisonplanung zeigt immer alle Spiele und nutzt einheitlich die vereinsweit aktive Rangliste.
 // [2026-12-09] [11:25] - FEATURE: Runden-Filter ('Gesamt | Vorrunde | Rückrunde') sowie halbseriengenaue Rang-Anzeige für Joker-Auswahl und Ranglisten-Button ergänzt.
 // [2026-11-25] - FEATURE: Direkter Button "Rangliste" im Header zum Öffnen der kompletten In-App-Rangliste.
 // [2026-10-17] - BUGFIX: Ungenutzte Joker-Props aus dem <MatchLineupCardsView> Aufruf entfernt (behebt TS2322 Build-Error).
@@ -41,15 +42,8 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
   const teamCategory = inferTeamRankingCategory(team);
   const getRelevantRank = (h: Helper) =>
     teamCategory === 'YOUTH'
-      ? (getHelperRank(h, 'YOUTH', matrixData.effectiveYouthPeriod) || getHelperRank(h, 'ADULT', matrixData.effectiveAdultPeriod))
-      : (getHelperRank(h, 'ADULT', matrixData.effectiveAdultPeriod) || getHelperRank(h, 'YOUTH', matrixData.effectiveYouthPeriod));
-
-  const activeRoundLabel =
-    matrixData.effectiveRoundFilter === 'VR'
-      ? 'Vorrunde'
-      : matrixData.effectiveRoundFilter === 'RR'
-        ? 'Rückrunde'
-        : 'Gesamte Saison';
+      ? (getHelperRank(h, 'YOUTH', matrixData.activePeriods.youthPeriod) || getHelperRank(h, 'ADULT', matrixData.activePeriods.adultPeriod))
+      : (getHelperRank(h, 'ADULT', matrixData.activePeriods.adultPeriod) || getHelperRank(h, 'YOUTH', matrixData.activePeriods.youthPeriod));
 
   // --- ANSICHTS-MODUS (Langzeitgedächtnis via localStorage) ---
   const [viewMode, setViewMode] = useState<'cards' | 'matrix' | 'dienste'>(() => {
@@ -100,31 +94,7 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
                 : (isReadOnly ? `Saison-Übersicht: ${team.name}` : `Saison-Planung: ${team.name}`)}
             </h2>
             {matrixData.linkedSubscription && (
-              <div className="flex flex-wrap items-center gap-2 mt-1">
-                <p className="text-xs text-gray-500 line-clamp-1">Team: {team.name} | Abo: {matrixData.linkedSubscription.name}</p>
-                {matrixData.hasBothRounds && (
-                  <div className="inline-flex items-center bg-gray-200/80 p-0.5 rounded-lg border border-gray-200">
-                    {([
-                      { id: 'ALL', label: 'Gesamt' },
-                      { id: 'VR', label: 'Vorrunde' },
-                      { id: 'RR', label: 'Rückrunde' }
-                    ] as const).map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => matrixData.setRoundFilter(opt.id)}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${
-                          matrixData.effectiveRoundFilter === opt.id
-                            ? 'bg-white text-blue-700 shadow-2xs'
-                            : 'text-gray-600 hover:text-gray-900'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <p className="text-xs text-gray-500 mt-1 line-clamp-1">Team: {team.name} | Abo: {matrixData.linkedSubscription.name}</p>
             )}
           </div>
           
@@ -342,7 +312,6 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
             <MatchLineupCardsView 
               team={team}
               subscriptionColor={matrixData.linkedSubscription.color}
-              roundLabel={activeRoundLabel}
               focusedEventId={focusedEventId}
               isReadOnly={isReadOnly}
               events={matrixData.events}
@@ -413,7 +382,6 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
       {isRankingOpen && (
         <RankingOverviewModal
           initialCategory={inferTeamRankingCategory(team)}
-          initialPeriod={matrixData.targetMatrixPeriod}
           onClose={() => setIsRankingOpen(false)}
         />
       )}

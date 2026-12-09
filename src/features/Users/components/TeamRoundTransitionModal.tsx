@@ -1,3 +1,4 @@
+// [2026-12-09] [15:52] - REFACTOR: Rundenwechsel-Assistent orientiert sich strikt an der als "Aktuell" aktivierten Vereins-Rangliste ('getClubActivePeriods').
 // [2026-12-09] [12:10] - UX-FIX: Aktive Halbserien-Rangliste im Modal-Header als nicht abgeschnittenes Badge dargestellt.
 // [2026-12-09] [11:50] - SEC & UX: Rundenwechsel auch für den Mannschaftsführer des jeweiligen Teams freigegeben (MF-Amt & globale Abo-Einstellungen bleiben Admin-geschützt); speichert 'appliedRankingPeriod' am Team zum automatischen Ausblenden nach Vollzug.
 // [2026-12-09] [11:20] - FEATURE: Rundenwechsel-Assistent pro Mannschaft (friert offene Vorrunden-Spiele revisionssicher ein, aktualisiert Stammkader & Captains und führt für bestehende Rückrunden-Spiele einen verlustfreien Smart-Merge unter Erhalt aller DA/WEG-Verfügbarkeiten und Logistik-Daten durch).
@@ -11,8 +12,8 @@ import {
   compareHelpersByRank,
   detectEventHalfSeries,
   formatPeriodLabel,
+  getClubActivePeriods,
   getHelperRank,
-  getLatestPopulatedPeriod,
   inferTeamRankingCategory
 } from '../utils/rankingUtils';
 
@@ -45,10 +46,8 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
   }, [user, roleProfiles]);
 
   const teamCategory = useMemo(() => inferTeamRankingCategory(team), [team]);
-  const latestRankingPeriod = useMemo(
-    () => getLatestPopulatedPeriod(helpers, teamCategory),
-    [helpers, teamCategory]
-  );
+  const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
+  const latestRankingPeriod = teamCategory === 'YOUTH' ? activePeriods.youthPeriod : activePeriods.adultPeriod;
 
   // Neu ins Team aufzunehmende Mitglieder (z. B. Wechsel von H1 nach H2 zur Rückrunde)
   const [addedMemberIds, setAddedMemberIds] = useState<string[]>([]);
@@ -65,13 +64,13 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
     return calendarSubscriptions.find(sub => sub.reminderRecipientTeamIds?.includes(team.id));
   }, [calendarSubscriptions, team.id]);
 
-  // Alle aktuellen Kader-Mitglieder + im Modal neu hinzugefügte Mitglieder, sortiert nach neuester Rangliste
+  // Alle aktuellen Kader-Mitglieder + im Modal neu hinzugefügte Mitglieder, sortiert nach aktueller Rangliste
   const candidateMembers = useMemo(() => {
     const addedSet = new Set(addedMemberIds);
     return helpers
       .filter(h => h.teamIds?.includes(team.id) || addedSet.has(h.id))
-      .sort((a, b) => compareHelpersByRank(a, b, teamCategory));
-  }, [helpers, team.id, addedMemberIds, teamCategory]);
+      .sort((a, b) => compareHelpersByRank(a, b, teamCategory, activePeriods));
+  }, [helpers, team.id, addedMemberIds, teamCategory, activePeriods]);
 
   // Noch nicht im Team befindliche Vereinsmitglieder für "+ Mitglied ins Team aufnehmen"
   const availableClubHelpers = useMemo(() => {
@@ -88,8 +87,8 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
           rank.toLowerCase().includes(term)
         );
       })
-      .sort((a, b) => compareHelpersByRank(a, b, teamCategory));
-  }, [helpers, candidateMembers, addMemberSearch, teamCategory, latestRankingPeriod]);
+      .sort((a, b) => compareHelpersByRank(a, b, teamCategory, activePeriods));
+  }, [helpers, candidateMembers, addMemberSearch, teamCategory, latestRankingPeriod, activePeriods]);
 
   // Prüfen, ob ein neuer Mannschaftsführer auch einen App-User-Account für WhatsApp-Erinnerungen besitzt
   const captainChanged = useMemo(() => {
@@ -268,7 +267,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
         const ha = helpers.find(h => h.id === a);
         const hb = helpers.find(h => h.id === b);
         if (!ha || !hb) return 0;
-        return compareHelpersByRank(ha, hb, teamCategory);
+        return compareHelpersByRank(ha, hb, teamCategory, activePeriods);
       });
 
       const tRes = await updateTeam({

@@ -1,3 +1,4 @@
+// [2026-12-09] [15:53] - REFACTOR: 'roundLabel'-Prop entfernt (Einsatz-Bilanz zeigt wieder einheitlich die gesamte Saison).
 // [2026-12-09] [12:11] - UX-IMPROVEMENT: Status-Badges (Gespielt / Versiegelt / Offen) und Spielerzahl direkt nach links neben das Datum gezogen, klare Trennlinie & optische Abstufung zwischen bereits gespielten und kommenden Spielen eingebaut sowie doppelten Punkt im Monatskürzel behoben.
 // [2026-12-09] [11:25] - UX-IMPROVEMENT: Optionales 'roundLabel' für die Kopf-Leiste der Einsatz-Bilanz (Gesamte Saison vs. Vorrunde vs. Rückrunde) ergänzt.
 // [2026-11-26] - UX-FIX: Auswärts-Symbol einheitlich auf "🚗 " (statt "🚌 ") umgestellt.
@@ -18,7 +19,6 @@ import { MatchLineupLogisticsRow } from './MatchLineupLogisticsRow';
 export interface MatchLineupCardsViewProps {
   team: Team;
   subscriptionColor?: string;
-  roundLabel?: string;
   events: any[];
   displayMembers: { helper: Helper; category: PlayerCategory }[];
   playerGameCounts: Record<string, number>;
@@ -50,7 +50,7 @@ export interface MatchLineupCardsViewProps {
 }
 
 export const MatchLineupCardsView: React.FC<MatchLineupCardsViewProps> = ({
-  team, subscriptionColor, roundLabel, events, displayMembers, playerGameCounts, myHelperId, focusedEventId, isReadOnly, matchLineups,
+  team, subscriptionColor, events, displayMembers, playerGameCounts, myHelperId, focusedEventId, isReadOnly, matchLineups,
   localOverrides, localAvailOverrides, localLockOverrides, localSetByMFOverrides, localLogisticsOverrides,
   openLogisticsPicker, setOpenLogisticsPicker, logisticsSearchTerm, setLogisticsSearchTerm,
   sortedAllHelpers, filteredLogisticsHelpers,
@@ -86,7 +86,7 @@ export const MatchLineupCardsView: React.FC<MatchLineupCardsViewProps> = ({
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
         <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">
           <BarChart3 className="w-4 h-4 text-blue-600 shrink-0" />
-          <span>Einsatz-Bilanz ({roundLabel || 'Gesamte Saison'})</span>
+          <span>Einsatz-Bilanz (Gesamte Saison)</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {displayMembers.map(({ helper: m, category }) => {
