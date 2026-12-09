@@ -1,15 +1,25 @@
+// [2026-12-09] [11:51] - UX-IMPROVEMENT: Runden-Filter ('Gesamt | Vorrunde | Rückrunde') wird erst eingeblendet, sobald mindestens zwei Halbserien-Ranglisten für die Team-Kategorie eingespielt sind; standardmäßig bleiben alle Saisonspiele sichtbar.
+// [2026-12-09] [11:24] - FEATURE: Runden-Filter ('ALL' | 'VR' | 'RR', localStorage-persistiert) für Spieleliste & Einsatz-Bilanz sowie halbseriengenaue Ranglisten-Sortierung integriert.
 // [2026-11-30] - BUGFIX: Liga-Kürzel in Klammern am Ende von myTischtennis-Titeln (z. B. " (BKA E)", " (BKB E)") in generateStableEventId vor der Schlüsselbildung entfernt, damit nach dem Live-ICS-Sync alle bestehenden match_lineups (Aufstellungen, Betreuer, Fahrer) wieder zuverlässig gefunden werden.
 // [2026-11-25] - FEATURE: Spielerlisten (Stamm, Kader, Extern, Joker) nach Team-Rangliste statt alphabetisch sortiert.
 // [2026-10-16] - UX-FEATURE: Automatisches Vorziehen des eingeloggten Nutzers an die erste Position (Index 0) in 'displayMembers', damit man auf Mobilgeräten nicht mehr nach rechts scrollen muss.
 // [2026-10-13] - REFACTOR: Umstellung auf Stable Event ID (Natural Key: TeamID + Saison + Titel + Description), um Datenverlust durch wechselnde Verbands-UIDs zu verhindern.
 // [2026-10-12] - REFACTOR: Komplette Daten- und State-Logik aus MatchLineupMatrixModal in diesen Hook ausgelagert.
 // src/features/Users/hooks/useMatchLineupMatrix.ts
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useClubStore } from '../../../store/useClubStore';
-import type { Team, MatchLineup, Helper } from '../../../core/types/models';
-import { compareHelpersByRank, inferTeamRankingCategory } from '../utils/rankingUtils';
+import type { Team, MatchLineup, Helper, CachedIcsEvent } from '../../../core/types/models';
+import {
+  compareHelpersByRank,
+  detectEventHalfSeries,
+  getEventRankingPeriod,
+  getPopulatedPeriods,
+  inferTeamRankingCategory,
+  resolveEffectivePeriodForTarget
+} from '../utils/rankingUtils';
 
 export type PlayerCategory = 'STAMM' | 'KADER' | 'EXTERN';
+export type LineupRoundFilter = 'ALL' | 'VR' | 'RR';
 
 // NEU: Deterministische ID-Generierung, immun gegen Kalender-UID-Wechsel & angehängte Liga-Kürzel in Klammern
 export const generateStableEventId = (teamId: string, event: any) => {
@@ -57,6 +67,90 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
   const [openLogisticsPicker, setOpenLogisticsPicker] = useState<string | null>(null);
   const [logisticsSearchTerm, setLogisticsSearchTerm] = useState('');
 
+  // Runden-Filter (Gesamt | Vorrunde | Rückrunde) mit localStorage-Persistenz
+  const [roundFilter, setRoundFilter] = useState<LineupRoundFilter>(() => {
+    try {
+      const saved = localStorage.getItem('papatodo_lineup_round_filter');
+      return saved === 'VR' || saved === 'RR' || saved === 'ALL' ? saved : 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('papatodo_lineup_round_filter', roundFilter);
+    } catch {
+      // Ignorieren
+    }
+  }, [roundFilter]);
+
+  const linkedSubscription = useMemo(() => {
+    return calendarSubscriptions.find(sub => sub.reminderRecipientTeamIds?.includes(team.id));
+  }, [calendarSubscriptions, team.id]);
+
+  const allSortedEvents = useMemo<CachedIcsEvent[]>(() => {
+    if (!linkedSubscription?.cachedEvents) return [];
+    return [...linkedSubscription.cachedEvents].sort((a, b) => a.startTime - b.startTime);
+  }, [linkedSubscription]);
+
+  const hasVorrunde = useMemo(
+    () => allSortedEvents.some(e => detectEventHalfSeries(e) === 'VR'),
+    [allSortedEvents]
+  );
+  const hasRueckrunde = useMemo(
+    () => allSortedEvents.some(e => detectEventHalfSeries(e) === 'RR'),
+    [allSortedEvents]
+  );
+  const hasMultipleRankingPeriods = useMemo(
+    () => getPopulatedPeriods(helpers, inferTeamRankingCategory(team)).length > 1,
+    [helpers, team]
+  );
+  const hasBothRounds = hasVorrunde && hasRueckrunde && hasMultipleRankingPeriods;
+
+  const focusedEvent = useMemo(() => {
+    if (!focusedEventId) return undefined;
+    return allSortedEvents.find(e => generateStableEventId(team.id, e) === focusedEventId);
+  }, [allSortedEvents, focusedEventId, team.id]);
+
+  const effectiveRoundFilter: LineupRoundFilter = useMemo(() => {
+    if (!hasBothRounds) return 'ALL';
+    if (focusedEvent && roundFilter !== 'ALL') {
+      const focusedHalf = detectEventHalfSeries(focusedEvent);
+      if (focusedHalf !== roundFilter) return 'ALL';
+    }
+    return roundFilter;
+  }, [hasBothRounds, focusedEvent, roundFilter]);
+
+  const targetMatrixPeriod = useMemo(() => {
+    if (effectiveRoundFilter === 'VR') {
+      const vrEv = allSortedEvents.find(e => detectEventHalfSeries(e) === 'VR');
+      return vrEv ? getEventRankingPeriod(vrEv) : undefined;
+    }
+    if (effectiveRoundFilter === 'RR') {
+      const rrEv = allSortedEvents.find(e => detectEventHalfSeries(e) === 'RR');
+      return rrEv ? getEventRankingPeriod(rrEv) : undefined;
+    }
+    if (focusedEvent) {
+      return getEventRankingPeriod(focusedEvent);
+    }
+    return undefined;
+  }, [effectiveRoundFilter, allSortedEvents, focusedEvent]);
+
+  const effectiveAdultPeriod = useMemo(
+    () => resolveEffectivePeriodForTarget(helpers, 'ADULT', targetMatrixPeriod),
+    [helpers, targetMatrixPeriod]
+  );
+  const effectiveYouthPeriod = useMemo(
+    () => resolveEffectivePeriodForTarget(helpers, 'YOUTH', targetMatrixPeriod),
+    [helpers, targetMatrixPeriod]
+  );
+
+  const periodOptions = useMemo(
+    () => ({ adultPeriod: effectiveAdultPeriod, youthPeriod: effectiveYouthPeriod }),
+    [effectiveAdultPeriod, effectiveYouthPeriod]
+  );
+
   // Finde heraus, wer gerade eingeloggt ist (um eigene Spalte zu identifizieren)
   const myHelperId = useMemo(() => {
     if (!user || !user.email) return null;
@@ -78,7 +172,7 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     });
 
     const rankingCategory = inferTeamRankingCategory(team);
-    const sortFn = (a: Helper, b: Helper) => compareHelpersByRank(a, b, rankingCategory);
+    const sortFn = (a: Helper, b: Helper) => compareHelpersByRank(a, b, rankingCategory, periodOptions);
 
     const stamm = helpers.filter(h => defaultIds.has(h.id)).sort(sortFn);
     const kader = helpers.filter(h => teamMemberIds.has(h.id) && !defaultIds.has(h.id)).sort(sortFn);
@@ -99,7 +193,7 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     }
 
     return combined;
-  }, [helpers, team, matchLineups, tempJokers, myHelperId]);
+  }, [helpers, team, matchLineups, tempJokers, myHelperId, periodOptions]);
 
   const availableJokers = useMemo(() => {
     const currentDisplayIds = new Set(displayMembers.map(item => item.helper.id));
@@ -109,13 +203,13 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     return helpers
       .filter(h => !currentDisplayIds.has(h.id))
       .filter(h => !term || (h.name || '').toLowerCase().includes(term) || (h.alias || '').toLowerCase().includes(term))
-      .sort((a, b) => compareHelpersByRank(a, b, rankingCategory));
-  }, [helpers, displayMembers, jokerSearchTerm, team]);
+      .sort((a, b) => compareHelpersByRank(a, b, rankingCategory, periodOptions));
+  }, [helpers, displayMembers, jokerSearchTerm, team, periodOptions]);
 
   const sortedAllHelpers = useMemo(() => {
     const rankingCategory = inferTeamRankingCategory(team);
-    return [...helpers].sort((a, b) => compareHelpersByRank(a, b, rankingCategory));
-  }, [helpers, team]);
+    return [...helpers].sort((a, b) => compareHelpersByRank(a, b, rankingCategory, periodOptions));
+  }, [helpers, team, periodOptions]);
 
   const filteredLogisticsHelpers = useMemo(() => {
     const term = logisticsSearchTerm.toLowerCase().trim();
@@ -126,24 +220,22 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     );
   }, [sortedAllHelpers, logisticsSearchTerm]);
 
-  const linkedSubscription = useMemo(() => {
-    return calendarSubscriptions.find(sub => sub.reminderRecipientTeamIds?.includes(team.id));
-  }, [calendarSubscriptions, team.id]);
-
   const events = useMemo(() => {
-    if (!linkedSubscription || !linkedSubscription.cachedEvents) return [];
-    const sorted = [...linkedSubscription.cachedEvents].sort((a, b) => a.startTime - b.startTime);
+    if (allSortedEvents.length === 0) return [];
+    const filtered = effectiveRoundFilter === 'ALL'
+      ? [...allSortedEvents]
+      : allSortedEvents.filter(e => detectEventHalfSeries(e) === effectiveRoundFilter);
     
     if (focusedEventId) {
-      const focusIndex = sorted.findIndex(e => generateStableEventId(team.id, e) === focusedEventId);
+      const focusIndex = filtered.findIndex(e => generateStableEventId(team.id, e) === focusedEventId);
       if (focusIndex > -1) {
-        const [focusedEvent] = sorted.splice(focusIndex, 1);
-        sorted.unshift(focusedEvent);
+        const [focusedEv] = filtered.splice(focusIndex, 1);
+        filtered.unshift(focusedEv);
       }
     }
     
-    return sorted;
-  }, [linkedSubscription, focusedEventId, team.id]);
+    return filtered;
+  }, [allSortedEvents, effectiveRoundFilter, focusedEventId, team.id]);
 
   // --- SPIELE-ZÄHLER ENGINE ---
   const playerGameCounts = useMemo(() => {
@@ -378,6 +470,12 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     jokerSearchTerm, setJokerSearchTerm,
     openLogisticsPicker, setOpenLogisticsPicker,
     logisticsSearchTerm, setLogisticsSearchTerm,
+    roundFilter, setRoundFilter,
+    effectiveRoundFilter,
+    hasBothRounds,
+    targetMatrixPeriod,
+    effectiveAdultPeriod,
+    effectiveYouthPeriod,
     
     // Lokale Optimistische Daten
     localOverrides, localAvailOverrides, localLockOverrides, localSetByMFOverrides, localLogisticsOverrides,

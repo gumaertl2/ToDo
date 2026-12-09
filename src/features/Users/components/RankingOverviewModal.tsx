@@ -1,31 +1,45 @@
+// [2026-12-09] [11:48] - UX-IMPROVEMENT: Im Ansehen-Tab werden keine leeren Zukunfts-Halbserien mehr angeboten (statisches Badge solange nur 1 Halbserie befüllt ist); neue/leere Ziel-Halbserien inkl. 1-Klick-Übernahme aus der Vorrunde liegen gebündelt im Admin-Import-Tab.
+// [2026-12-09] [11:16] - FEATURE: Halbjahres-Auswahl ('Vorrunde 26/27', 'Rückrunde 26/27' usw.) für Ansehen, Copy-Paste-Import, 1-Klick-Übernahme aus der Vorperiode sowie gezieltes Löschen einzelner Halbserien via Batch-Update integriert.
 // [2026-11-26] - FEATURE: Admin-Löschbutton im Ansehen-Tab zum gezielten Zurücksetzen der Erwachsenen- oder Jugend-Rangliste (inkl. Sicherheitsabfrage & isSaving-Guard) ergänzt.
 // [2026-11-25] - UX-IMPROVEMENT: Automatisches Zurücksetzen entfallener Ränge (ohne Checkbox), manuelle Dropdown-Zuordnung für unbekannte Namen direkt in der Vorschau und sauberer Scrollbalken-Abstand.
 // [2026-11-25] - FEATURE: In-App Ranglisten-Modal (Erwachsene & Jugend) inkl. Copy-Paste-Import aus click-TT mit Live-Vorschau und Änderungs-Abgleich.
 // src/features/Users/components/RankingOverviewModal.tsx
 import React, { useMemo, useState } from 'react';
-import { X, Award, ClipboardPaste, CheckCircle2, Search, Users, Save, Trash2 } from 'lucide-react';
+import { X, Award, ClipboardPaste, CheckCircle2, Search, Users, Save, Trash2, Copy, Calendar } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import {
+  buildHelperWithUpdatedPeriodRank,
+  comparePeriodKeys,
   compareRankStrings,
+  formatPeriodLabel,
+  formatPeriodShortLabel,
+  getCurrentDefaultPeriodKey,
+  getHelperRank,
+  getPopulatedPeriods,
+  getSelectablePeriods,
   matchRankingEntriesToHelpers,
   parseClickTtRankingText,
   parseRankParts,
-  type RankingCategory
+  resolveEffectivePeriodForTarget,
+  type RankingCategory,
+  type RankingPeriodKey
 } from '../utils/rankingUtils';
 
 interface RankingOverviewModalProps {
   onClose: () => void;
   initialCategory?: RankingCategory;
+  initialPeriod?: RankingPeriodKey;
   canManage?: boolean;
 }
 
 export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   onClose,
   initialCategory = 'ADULT',
+  initialPeriod,
   canManage = false
 }) => {
-  const { helpers, updateHelper, user, roleProfiles } = useClubStore();
+  const { helpers, updateHelpersBulk, user, roleProfiles } = useClubStore();
 
   const isAllowedToManage = useMemo(() => {
     if (canManage) return true;
@@ -37,7 +51,23 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   const [viewCategory, setViewCategory] = useState<RankingCategory>(initialCategory);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Import-State für Erwachsene & Jugend
+  // Ansehen-State: zeigt nur tatsächlich befüllte Halbserien (oder eine explizit aus einem historischen Spiel angefragte Halbserie)
+  const [viewAdultPeriod, setViewAdultPeriod] = useState<RankingPeriodKey>(() => {
+    return resolveEffectivePeriodForTarget(helpers, 'ADULT', initialPeriod) || getCurrentDefaultPeriodKey();
+  });
+  const [viewYouthPeriod, setViewYouthPeriod] = useState<RankingPeriodKey>(() => {
+    return resolveEffectivePeriodForTarget(helpers, 'YOUTH', initialPeriod) || getCurrentDefaultPeriodKey();
+  });
+
+  // Import-State: Ziel-Halbserie getrennt für Erwachsene und Jugend
+  const [importAdultPeriod, setImportAdultPeriod] = useState<RankingPeriodKey>(() => {
+    return resolveEffectivePeriodForTarget(helpers, 'ADULT', initialPeriod) || getCurrentDefaultPeriodKey();
+  });
+  const [importYouthPeriod, setImportYouthPeriod] = useState<RankingPeriodKey>(() => {
+    return resolveEffectivePeriodForTarget(helpers, 'YOUTH', initialPeriod) || getCurrentDefaultPeriodKey();
+  });
+
+  // Import-Textfelder für Erwachsene & Jugend
   const [adultPasteText, setAdultPasteText] = useState('');
   const [youthPasteText, setYouthPasteText] = useState('');
   const [manualAdultMatches, setManualAdultMatches] = useState<Record<string, string>>({});
@@ -45,21 +75,75 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
+  const activePeriod = viewCategory === 'YOUTH' ? viewYouthPeriod : viewAdultPeriod;
+  const setActivePeriod = (period: RankingPeriodKey) => {
+    if (viewCategory === 'YOUTH') {
+      setViewYouthPeriod(period);
+    } else {
+      setViewAdultPeriod(period);
+    }
+  };
+
+  const adultPopulatedPeriods = useMemo(() => getPopulatedPeriods(helpers, 'ADULT'), [helpers]);
+  const youthPopulatedPeriods = useMemo(() => getPopulatedPeriods(helpers, 'YOUTH'), [helpers]);
+
+  // Optionen für den Ansehen-Tab: ausschließlich befüllte Halbserien (keine "(leer)"-Einträge!)
+  const viewAdultOptions = useMemo(() => {
+    const set = new Set<string>(adultPopulatedPeriods);
+    if (adultPopulatedPeriods.length === 0) set.add(viewAdultPeriod);
+    return Array.from(set).sort(comparePeriodKeys);
+  }, [adultPopulatedPeriods, viewAdultPeriod]);
+
+  const viewYouthOptions = useMemo(() => {
+    const set = new Set<string>(youthPopulatedPeriods);
+    if (youthPopulatedPeriods.length === 0) set.add(viewYouthPeriod);
+    return Array.from(set).sort(comparePeriodKeys);
+  }, [youthPopulatedPeriods, viewYouthPeriod]);
+
+  // Optionen für den Import-Tab (inkl. neuer Halbserien wie Rückrunde 26/27, Vorrunde 27/28)
+  const adultPeriodOptions = useMemo(
+    () => getSelectablePeriods(helpers, 'ADULT', importAdultPeriod),
+    [helpers, importAdultPeriod]
+  );
+  const youthPeriodOptions = useMemo(
+    () => getSelectablePeriods(helpers, 'YOUTH', importYouthPeriod),
+    [helpers, importYouthPeriod]
+  );
+
+  const countForPeriod = (category: RankingCategory, period: RankingPeriodKey): number => {
+    return helpers.filter(h => !!parseRankParts(getHelperRank(h, category, period))).length;
+  };
+
+  const getPreviousPopulatedPeriod = (category: RankingCategory, currentPeriod: RankingPeriodKey): RankingPeriodKey | undefined => {
+    const populated = category === 'YOUTH' ? youthPopulatedPeriods : adultPopulatedPeriods;
+    const earlier = populated.filter(p => comparePeriodKeys(p, currentPeriod) < 0);
+    return earlier.length > 0 ? earlier[earlier.length - 1] : undefined;
+  };
+
+  const previousViewPeriod = useMemo(
+    () => getPreviousPopulatedPeriod(viewCategory, activePeriod),
+    [viewCategory, activePeriod, adultPopulatedPeriods, youthPopulatedPeriods]
+  );
+
   const sortedHelperOptions = useMemo(() => {
     return [...helpers].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'));
   }, [helpers]);
 
   const adultRankedHelpers = useMemo(() => {
     return helpers
-      .filter(h => !!parseRankParts(h.rankAdult))
-      .sort((a, b) => compareRankStrings(a.rankAdult, b.rankAdult));
-  }, [helpers]);
+      .filter(h => !!parseRankParts(getHelperRank(h, 'ADULT', viewAdultPeriod)))
+      .sort((a, b) =>
+        compareRankStrings(getHelperRank(a, 'ADULT', viewAdultPeriod), getHelperRank(b, 'ADULT', viewAdultPeriod))
+      );
+  }, [helpers, viewAdultPeriod]);
 
   const youthRankedHelpers = useMemo(() => {
     return helpers
-      .filter(h => !!parseRankParts(h.rankYouth))
-      .sort((a, b) => compareRankStrings(a.rankYouth, b.rankYouth));
-  }, [helpers]);
+      .filter(h => !!parseRankParts(getHelperRank(h, 'YOUTH', viewYouthPeriod)))
+      .sort((a, b) =>
+        compareRankStrings(getHelperRank(a, 'YOUTH', viewYouthPeriod), getHelperRank(b, 'YOUTH', viewYouthPeriod))
+      );
+  }, [helpers, viewYouthPeriod]);
 
   const visibleHelpers = useMemo(() => {
     const base = viewCategory === 'YOUTH' ? youthRankedHelpers : adultRankedHelpers;
@@ -69,43 +153,60 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
       h =>
         (h.name || '').toLowerCase().includes(term) ||
         (h.alias || '').toLowerCase().includes(term) ||
-        (viewCategory === 'YOUTH' ? h.rankYouth || '' : h.rankAdult || '').toLowerCase().includes(term)
+        (getHelperRank(h, viewCategory, activePeriod) || '').toLowerCase().includes(term)
     );
-  }, [viewCategory, adultRankedHelpers, youthRankedHelpers, searchTerm]);
+  }, [viewCategory, adultRankedHelpers, youthRankedHelpers, searchTerm, activePeriod]);
+
+  const adultComparisonPeriod = useMemo(
+    () => getPreviousPopulatedPeriod('ADULT', importAdultPeriod),
+    [importAdultPeriod, adultPopulatedPeriods]
+  );
+  const youthComparisonPeriod = useMemo(
+    () => getPreviousPopulatedPeriod('YOUTH', importYouthPeriod),
+    [importYouthPeriod, youthPopulatedPeriods]
+  );
 
   const adultPreview = useMemo(() => {
     const parsed = parseClickTtRankingText(adultPasteText);
-    return matchRankingEntriesToHelpers(parsed, helpers, 'ADULT').map(item => {
+    return matchRankingEntriesToHelpers(parsed, helpers, 'ADULT', importAdultPeriod, adultComparisonPeriod).map(item => {
       if (item.matchedHelper) return item;
       const manualId = manualAdultMatches[item.rank];
       const manualHelper = manualId ? helpers.find(h => h.id === manualId) : undefined;
       if (!manualHelper) return item;
-      const previousRank = manualHelper.rankAdult;
+      const previousRank = getHelperRank(manualHelper, 'ADULT', importAdultPeriod);
+      const comparisonRank = adultComparisonPeriod
+        ? getHelperRank(manualHelper, 'ADULT', adultComparisonPeriod)
+        : previousRank;
       return {
         ...item,
         matchedHelper: manualHelper,
         previousRank,
+        comparisonRank,
         status: previousRank === item.rank ? ('UNCHANGED' as const) : previousRank ? ('CHANGED' as const) : ('NEW' as const)
       };
     });
-  }, [adultPasteText, helpers, manualAdultMatches]);
+  }, [adultPasteText, helpers, manualAdultMatches, importAdultPeriod, adultComparisonPeriod]);
 
   const youthPreview = useMemo(() => {
     const parsed = parseClickTtRankingText(youthPasteText);
-    return matchRankingEntriesToHelpers(parsed, helpers, 'YOUTH').map(item => {
+    return matchRankingEntriesToHelpers(parsed, helpers, 'YOUTH', importYouthPeriod, youthComparisonPeriod).map(item => {
       if (item.matchedHelper) return item;
       const manualId = manualYouthMatches[item.rank];
       const manualHelper = manualId ? helpers.find(h => h.id === manualId) : undefined;
       if (!manualHelper) return item;
-      const previousRank = manualHelper.rankYouth;
+      const previousRank = getHelperRank(manualHelper, 'YOUTH', importYouthPeriod);
+      const comparisonRank = youthComparisonPeriod
+        ? getHelperRank(manualHelper, 'YOUTH', youthComparisonPeriod)
+        : previousRank;
       return {
         ...item,
         matchedHelper: manualHelper,
         previousRank,
+        comparisonRank,
         status: previousRank === item.rank ? ('UNCHANGED' as const) : previousRank ? ('CHANGED' as const) : ('NEW' as const)
       };
     });
-  }, [youthPasteText, helpers, manualYouthMatches]);
+  }, [youthPasteText, helpers, manualYouthMatches, importYouthPeriod, youthComparisonPeriod]);
 
   const countPendingUpdates = useMemo(() => {
     const updates = new Map<string, { rankAdult?: string | null; rankYouth?: string | null }>();
@@ -123,9 +224,9 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
           }
         }
       });
-      // Die click-TT Rangliste ist führend: Wer dort nicht mehr vorkommt, verliert seinen Erwachsenen-Rang
+      // Nur in der ausgewählten Ziel-Halbserie: Wer dort bisher stand und in der neuen Tabelle fehlt, wird in dieser Halbserie entfernt
       helpers.forEach(h => {
-        if (h.rankAdult && !matchedIds.has(h.id)) {
+        if (getHelperRank(h, 'ADULT', importAdultPeriod) && !matchedIds.has(h.id)) {
           updates.set(h.id, { ...(updates.get(h.id) || {}), rankAdult: null });
         }
       });
@@ -144,48 +245,53 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
           }
         }
       });
-      // Die click-TT Rangliste ist führend: Wer dort nicht mehr vorkommt, verliert seinen Jugend-Rang
       helpers.forEach(h => {
-        if (h.rankYouth && !matchedIds.has(h.id)) {
+        if (getHelperRank(h, 'YOUTH', importYouthPeriod) && !matchedIds.has(h.id)) {
           updates.set(h.id, { ...(updates.get(h.id) || {}), rankYouth: null });
         }
       });
     }
 
     return updates;
-  }, [adultPreview, youthPreview, helpers]);
+  }, [adultPreview, youthPreview, helpers, importAdultPeriod, importYouthPeriod]);
 
   const handleApplyImport = async () => {
     if (countPendingUpdates.size === 0 || isSaving) return;
     setIsSaving(true);
     setSaveFeedback(null);
 
-    let savedCount = 0;
     try {
+      const batchPayloads: Helper[] = [];
       for (const [helperId, patch] of countPendingUpdates.entries()) {
         const target = helpers.find(h => h.id === helperId);
         if (!target) continue;
 
-        const nextHelper: Helper = { ...target, lastActivityAt: Date.now() };
+        let nextHelper: Helper = target;
         if (patch.rankAdult !== undefined) {
-          if (patch.rankAdult === null) delete nextHelper.rankAdult;
-          else nextHelper.rankAdult = patch.rankAdult;
+          nextHelper = buildHelperWithUpdatedPeriodRank(nextHelper, 'ADULT', importAdultPeriod, patch.rankAdult);
         }
         if (patch.rankYouth !== undefined) {
-          if (patch.rankYouth === null) delete nextHelper.rankYouth;
-          else nextHelper.rankYouth = patch.rankYouth;
+          nextHelper = buildHelperWithUpdatedPeriodRank(nextHelper, 'YOUTH', importYouthPeriod, patch.rankYouth);
         }
-
-        // Leere Felder bei Bedarf über updateHelper entfernen (sanitizeForFirestore in DataProcessor)
-        const payload: any = { ...target, lastActivityAt: Date.now() };
-        if (patch.rankAdult !== undefined) payload.rankAdult = patch.rankAdult === null ? '' : patch.rankAdult;
-        if (patch.rankYouth !== undefined) payload.rankYouth = patch.rankYouth === null ? '' : patch.rankYouth;
-
-        await updateHelper(payload as Helper);
-        savedCount++;
+        batchPayloads.push(nextHelper);
       }
 
-      setSaveFeedback(`✓ ${savedCount} ${savedCount === 1 ? 'Mitglied' : 'Mitglieder'} erfolgreich aktualisiert.`);
+      const res = await updateHelpersBulk(batchPayloads);
+      if (!res.success) {
+        throw res.error || new Error('Batch-Update fehlgeschlagen');
+      }
+
+      if (adultPreview.length > 0) setViewAdultPeriod(importAdultPeriod);
+      if (youthPreview.length > 0) setViewYouthPeriod(importYouthPeriod);
+
+      const targetPeriodLabel =
+        adultPreview.length > 0 && youthPreview.length > 0 && importAdultPeriod !== importYouthPeriod
+          ? `${formatPeriodLabel(importAdultPeriod)} / ${formatPeriodLabel(importYouthPeriod)}`
+          : formatPeriodLabel(adultPreview.length > 0 ? importAdultPeriod : importYouthPeriod);
+
+      setSaveFeedback(
+        `✓ ${batchPayloads.length} ${batchPayloads.length === 1 ? 'Mitglied' : 'Mitglieder'} für ${targetPeriodLabel} gespeichert.`
+      );
       setAdultPasteText('');
       setYouthPasteText('');
       setManualAdultMatches({});
@@ -199,13 +305,70 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     }
   };
 
+  const handleCopyFromPreviousPeriod = async (category: RankingCategory, sourcePeriod: RankingPeriodKey, targetPeriod: RankingPeriodKey) => {
+    if (!isAllowedToManage || isSaving) return;
+    const sourceHelpers = helpers.filter(h => !!parseRankParts(getHelperRank(h, category, sourcePeriod)));
+    if (sourceHelpers.length === 0) return;
+
+    const categoryLabel = category === 'YOUTH' ? 'Jugend-Rangliste' : 'Erwachsenen-Rangliste';
+    if (
+      !window.confirm(
+        `Möchtest du alle ${sourceHelpers.length} Einträge der ${categoryLabel} aus "${formatPeriodLabel(sourcePeriod)}" als Basis in "${formatPeriodLabel(targetPeriod)}" übernehmen?`
+      )
+    ) {
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveFeedback(null);
+    try {
+      const sourceIds = new Set(sourceHelpers.map(h => h.id));
+      const payloads: Helper[] = [];
+
+      sourceHelpers.forEach(h => {
+        const rank = getHelperRank(h, category, sourcePeriod) || null;
+        payloads.push(buildHelperWithUpdatedPeriodRank(h, category, targetPeriod, rank));
+      });
+
+      // Falls in targetPeriod bereits abweichende Einträge lagen, diese bereinigen
+      helpers.forEach(h => {
+        if (!sourceIds.has(h.id) && getHelperRank(h, category, targetPeriod)) {
+          payloads.push(buildHelperWithUpdatedPeriodRank(h, category, targetPeriod, null));
+        }
+      });
+
+      const res = await updateHelpersBulk(payloads);
+      if (!res.success) throw res.error || new Error('Kopieren fehlgeschlagen');
+
+      if (category === 'YOUTH') setViewYouthPeriod(targetPeriod);
+      else setViewAdultPeriod(targetPeriod);
+      setViewCategory(category);
+      setActiveTab('VIEW');
+
+      setSaveFeedback(
+        `✓ ${sourceHelpers.length} Einträge aus ${formatPeriodLabel(sourcePeriod)} in ${formatPeriodLabel(targetPeriod)} übernommen.`
+      );
+    } catch (err) {
+      console.error('Fehler beim Kopieren der Rangliste:', err);
+      setSaveFeedback('⚠️ Fehler beim Übernehmen der Rangliste.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleClearCategoryRanking = async (category: RankingCategory) => {
     if (!isAllowedToManage || isSaving) return;
+    const targetPeriod = category === 'YOUTH' ? viewYouthPeriod : viewAdultPeriod;
     const targets = category === 'YOUTH' ? youthRankedHelpers : adultRankedHelpers;
     if (targets.length === 0) return;
 
     const categoryLabel = category === 'YOUTH' ? 'Jugend-Rangliste' : 'Erwachsenen-Rangliste';
-    if (!window.confirm(`Möchtest du wirklich alle ${targets.length} Einträge der ${categoryLabel} löschen?`)) {
+    const periodLabel = formatPeriodLabel(targetPeriod);
+    if (
+      !window.confirm(
+        `Möchtest du wirklich alle ${targets.length} Einträge von "${periodLabel}" (${categoryLabel}) löschen?\n\nAndere gespeicherte Halbserien bleiben vollständig erhalten.`
+      )
+    ) {
       return;
     }
 
@@ -213,15 +376,23 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
     setSaveFeedback(null);
 
     try {
-      for (const target of targets) {
-        const payload: Helper = {
-          ...target,
-          lastActivityAt: Date.now(),
-          ...(category === 'YOUTH' ? { rankYouth: '' } : { rankAdult: '' })
-        };
-        await updateHelper(payload);
+      const payloads = targets.map(target =>
+        buildHelperWithUpdatedPeriodRank(target, category, targetPeriod, null)
+      );
+      const res = await updateHelpersBulk(payloads);
+      if (!res.success) throw res.error || new Error('Löschen fehlgeschlagen');
+
+      // Falls andere befüllte Halbserien verbleiben, automatisch auf die neueste verbleibende wechseln
+      const remainingPeriods = (category === 'YOUTH' ? youthPopulatedPeriods : adultPopulatedPeriods).filter(
+        p => p !== targetPeriod
+      );
+      if (remainingPeriods.length > 0) {
+        const fallbackPeriod = remainingPeriods[remainingPeriods.length - 1];
+        if (category === 'YOUTH') setViewYouthPeriod(fallbackPeriod);
+        else setViewAdultPeriod(fallbackPeriod);
       }
-      setSaveFeedback(`✓ ${categoryLabel} (${targets.length} Einträge) wurde geleert.`);
+
+      setSaveFeedback(`✓ ${categoryLabel} "${periodLabel}" (${targets.length} Einträge) wurde gelöscht.`);
     } catch (err) {
       console.error('Fehler beim Löschen der Rangliste:', err);
       setSaveFeedback('⚠️ Fehler beim Löschen der Rangliste. Bitte erneut versuchen.');
@@ -229,6 +400,8 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
       setIsSaving(false);
     }
   };
+
+  const activeViewPeriodOptions = viewCategory === 'YOUTH' ? viewYouthOptions : viewAdultOptions;
 
   return (
     <div className="fixed inset-0 bg-black/55 z-[120] flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
@@ -245,7 +418,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-gray-900 truncate">Vereins-Rangliste</h2>
               <p className="text-xs text-gray-500 truncate">
-                Aufstellungs-Reihenfolge (Erwachsene: {adultRankedHelpers.length} · Jugend: {youthRankedHelpers.length})
+                {formatPeriodLabel(activePeriod)} · Erwachsene ({adultRankedHelpers.length}) · Jugend ({youthRankedHelpers.length})
               </p>
             </div>
           </div>
@@ -297,27 +470,56 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
 
           {activeTab === 'VIEW' ? (
             <div className="space-y-4">
-              {/* Umschalter Erwachsene / Jugend + Suche */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex bg-gray-100 p-1 rounded-xl w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => setViewCategory('ADULT')}
-                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
-                      viewCategory === 'ADULT' ? 'bg-white text-blue-700 shadow-xs' : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    Erwachsene ({adultRankedHelpers.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewCategory('YOUTH')}
-                    className={`flex-1 sm:flex-initial px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
-                      viewCategory === 'YOUTH' ? 'bg-white text-purple-700 shadow-xs' : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    Jugend ({youthRankedHelpers.length})
-                  </button>
+              {/* Umschalter Erwachsene / Jugend + Halbserien-Wahl + Suche */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex bg-gray-100 p-1 rounded-xl w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setViewCategory('ADULT')}
+                      className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+                        viewCategory === 'ADULT' ? 'bg-white text-blue-700 shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      Erwachsene ({adultRankedHelpers.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewCategory('YOUTH')}
+                      className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+                        viewCategory === 'YOUTH' ? 'bg-white text-purple-700 shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      Jugend ({youthRankedHelpers.length})
+                    </button>
+                  </div>
+
+                  {/* Halbserien-Anzeige: ruhiges Badge bei nur 1 vorhandener Liste, Dropdown erst ab >= 2 befüllten Halbserien */}
+                  {activeViewPeriodOptions.length > 1 ? (
+                    <div className="relative flex items-center w-full sm:w-auto">
+                      <Calendar className="w-3.5 h-3.5 text-amber-600 absolute left-2.5 pointer-events-none" />
+                      <select
+                        value={activePeriod}
+                        onChange={e => setActivePeriod(e.target.value)}
+                        className="w-full sm:w-auto pl-8 pr-7 py-1.5 text-xs sm:text-sm font-bold bg-amber-50/80 border border-amber-200 text-amber-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                        title="Gespeicherte Halbserie auswählen"
+                      >
+                        {activeViewPeriodOptions.map(period => {
+                          const cnt = countForPeriod(viewCategory, period);
+                          return (
+                            <option key={period} value={period}>
+                              {formatPeriodLabel(period)} ({cnt})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-amber-50/80 border border-amber-200 text-amber-900 rounded-xl">
+                      <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                      {formatPeriodLabel(activePeriod)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="relative flex-1 sm:max-w-xs">
@@ -347,17 +549,30 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                   <p className="text-sm font-bold text-gray-700">
                     {searchTerm
                       ? 'Keine passenden Spieler gefunden.'
-                      : `Noch keine ${viewCategory === 'YOUTH' ? 'Jugend' : 'Erwachsenen'}-Rangliste hinterlegt.`}
+                      : `Für "${formatPeriodLabel(activePeriod)}" ist noch keine ${viewCategory === 'YOUTH' ? 'Jugend' : 'Erwachsenen'}-Rangliste hinterlegt.`}
                   </p>
                   {isAllowedToManage && !searchTerm && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('IMPORT')}
-                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors"
-                    >
-                      <ClipboardPaste className="w-3.5 h-3.5" />
-                      Jetzt aus click-TT einfügen
-                    </button>
+                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                      {previousViewPeriod && (
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleCopyFromPreviousPeriod(viewCategory, previousViewPeriod, activePeriod)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-gray-700 border border-gray-300 text-xs font-bold rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-blue-600" />
+                          Aus {formatPeriodLabel(previousViewPeriod)} übernehmen
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('IMPORT')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors"
+                      >
+                        <ClipboardPaste className="w-3.5 h-3.5" />
+                        Jetzt aus click-TT einfügen
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -365,7 +580,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-24">
+                        <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-32">
                           Rang
                         </th>
                         <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -381,21 +596,40 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-gray-100 bg-white">
                       {visibleHelpers.map(h => {
-                        const mainRank = viewCategory === 'YOUTH' ? h.rankYouth : h.rankAdult;
-                        const secondaryRank = viewCategory === 'YOUTH' ? h.rankAdult : h.rankYouth;
+                        const mainRank = getHelperRank(h, viewCategory, activePeriod);
+                        const prevPeriodRank = previousViewPeriod
+                          ? getHelperRank(h, viewCategory, previousViewPeriod)
+                          : undefined;
+                        const secondaryCategory: RankingCategory = viewCategory === 'YOUTH' ? 'ADULT' : 'YOUTH';
+                        const secondaryEffectivePeriod = resolveEffectivePeriodForTarget(
+                          helpers,
+                          secondaryCategory,
+                          activePeriod
+                        );
+                        const secondaryRank = getHelperRank(h, secondaryCategory, secondaryEffectivePeriod);
                         const secondaryLabel = viewCategory === 'YOUTH' ? 'Erw.' : 'Jug.';
                         return (
                           <tr key={h.id} className="hover:bg-blue-50/40 transition-colors">
                             <td className="px-4 py-2 whitespace-nowrap">
-                              <span
-                                className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-extrabold font-mono ${
-                                  viewCategory === 'YOUTH'
-                                    ? 'bg-purple-100 text-purple-800'
-                                    : 'bg-blue-100 text-blue-800'
-                                }`}
-                              >
-                                {mainRank}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-extrabold font-mono ${
+                                    viewCategory === 'YOUTH'
+                                      ? 'bg-purple-100 text-purple-800'
+                                      : 'bg-blue-100 text-blue-800'
+                                  }`}
+                                >
+                                  {mainRank}
+                                </span>
+                                {previousViewPeriod && prevPeriodRank && prevPeriodRank !== mainRank && (
+                                  <span
+                                    className="text-[10px] font-mono text-gray-400"
+                                    title={`${formatPeriodLabel(previousViewPeriod)}: ${prevPeriodRank}`}
+                                  >
+                                    ({formatPeriodShortLabel(previousViewPeriod)}: {prevPeriodRank})
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-2 text-sm font-bold text-gray-900">{h.name}</td>
                             <td className="px-4 py-2 text-xs font-semibold text-gray-500 hidden sm:table-cell">
@@ -419,20 +653,60 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 leading-relaxed">
-                <strong>So funktioniert&apos;s:</strong> Markiere in click-TT / myTischtennis einfach die Tabelle unter <em>Mannschaftsmeldungen</em> (<kbd className="px-1 py-0.5 bg-white border border-blue-200 rounded">Cmd+C</kbd>) und füge sie unten ein. Die App erkennt <strong>Rang</strong> und <strong>Name</strong> sofort und zeigt dir alle Änderungen vor dem Speichern an.
+                <strong>So funktioniert&apos;s:</strong> Wähle die <strong>Ziel-Halbserie</strong> (z. B. <em>Rückrunde 26/27</em>) und füge die Tabelle aus click-TT / myTischtennis unter <em>Mannschaftsmeldungen</em> (<kbd className="px-1 py-0.5 bg-white border border-blue-200 rounded">Cmd+C</kbd>) unten ein. Bestehende Ranglisten anderer Halbserien (z. B. <em>Vorrunde 26/27</em>) bleiben unberührt erhalten.
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* FELD 1: ERWACHSENE */}
                 <div className="border border-gray-200 rounded-xl p-3.5 bg-gray-50/50 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-blue-900">1. Rangliste Erwachsene</h3>
-                    {adultPreview.length > 0 && (() => {
-                      const matchedCount = adultPreview.filter(i => !!i.matchedHelper).length;
-                      const allMatched = matchedCount === adultPreview.length;
-                      return (
+                    <select
+                      value={importAdultPeriod}
+                      onChange={e => setImportAdultPeriod(e.target.value)}
+                      className="text-xs font-bold bg-white border border-blue-200 text-blue-900 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer"
+                      title="Ziel-Halbserie für Erwachsene"
+                    >
+                      {adultPeriodOptions.map(p => {
+                        const cnt = countForPeriod('ADULT', p);
+                        return (
+                          <option key={p} value={p}>
+                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt})` : '(neu)'}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  {countForPeriod('ADULT', importAdultPeriod) > 0 ? (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      <strong>{formatPeriodLabel(importAdultPeriod)}</strong> enthält bereits{' '}
+                      {countForPeriod('ADULT', importAdultPeriod)} Einträge. Für eine neue Halbserie oben umschalten.
+                    </div>
+                  ) : adultComparisonPeriod ? (
+                    <div className="flex items-center justify-between gap-2 bg-white border border-blue-200 rounded-lg px-2.5 py-1.5">
+                      <span className="text-[11px] text-gray-600">
+                        Unveränderte Meldung?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleCopyFromPreviousPeriod('ADULT', adultComparisonPeriod, importAdultPeriod)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-900 disabled:opacity-50"
+                      >
+                        <Copy className="w-3 h-3" />
+                        1:1 aus {formatPeriodLabel(adultComparisonPeriod)} übernehmen
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {adultPreview.length > 0 && (() => {
+                    const matchedCount = adultPreview.filter(i => !!i.matchedHelper).length;
+                    const allMatched = matchedCount === adultPreview.length;
+                    return (
+                      <div className="flex justify-end">
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                             allMatched
@@ -442,9 +716,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                         >
                           {matchedCount} / {adultPreview.length} erkannt
                         </span>
-                      );
-                    })()}
-                  </div>
+                      </div>
+                    );
+                  })()}
+
                   <textarea
                     value={adultPasteText}
                     onChange={e => setAdultPasteText(e.target.value)}
@@ -455,44 +730,91 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
 
                   {adultPreview.length > 0 && (
                     <div className="max-h-52 overflow-y-auto border border-gray-200 rounded-lg bg-white divide-y divide-gray-100 text-xs">
-                      {adultPreview.map((item, idx) => (
-                        <div key={`a-${idx}`} className="pl-2.5 pr-4 py-1.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono font-bold text-blue-700 shrink-0">{item.rank}</span>
-                            <span className="truncate font-medium text-gray-800">{item.rawName}</span>
+                      {adultPreview.map((item, idx) => {
+                        const refRank = item.previousRank ?? item.comparisonRank;
+                        return (
+                          <div key={`a-${idx}`} className="pl-2.5 pr-4 py-1.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono font-bold text-blue-700 shrink-0">{item.rank}</span>
+                              <span className="truncate font-medium text-gray-800">{item.rawName}</span>
+                            </div>
+                            {item.status === 'UNMATCHED' ? (
+                              <select
+                                value={manualAdultMatches[item.rank] || ''}
+                                onChange={e => setManualAdultMatches(prev => ({ ...prev, [item.rank]: e.target.value }))}
+                                className="max-w-[140px] text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1.5 py-0.5 outline-none focus:ring-1 focus:ring-amber-500 shrink-0"
+                              >
+                                <option value="">Zuordnen…</option>
+                                {sortedHelperOptions.map(h => (
+                                  <option key={h.id} value={h.id}>{h.name}</option>
+                                ))}
+                              </select>
+                            ) : item.status === 'UNCHANGED' ? (
+                              <span className="text-[10px] text-gray-400 shrink-0">Unverändert</span>
+                            ) : refRank === item.rank ? (
+                              <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded shrink-0">
+                                Übernahme: {item.rank}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
+                                {refRank ? `${refRank} → ${item.rank}` : `Neu: ${item.rank}`}
+                              </span>
+                            )}
                           </div>
-                          {item.status === 'UNMATCHED' ? (
-                            <select
-                              value={manualAdultMatches[item.rank] || ''}
-                              onChange={e => setManualAdultMatches(prev => ({ ...prev, [item.rank]: e.target.value }))}
-                              className="max-w-[140px] text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1.5 py-0.5 outline-none focus:ring-1 focus:ring-amber-500 shrink-0"
-                            >
-                              <option value="">Zuordnen…</option>
-                              {sortedHelperOptions.map(h => (
-                                <option key={h.id} value={h.id}>{h.name}</option>
-                              ))}
-                            </select>
-                          ) : item.status === 'UNCHANGED' ? (
-                            <span className="text-[10px] text-gray-400 shrink-0">Unverändert</span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
-                              {item.previousRank ? `${item.previousRank} → ${item.rank}` : `Neu: ${item.rank}`}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
 
                 {/* FELD 2: JUGEND */}
                 <div className="border border-gray-200 rounded-xl p-3.5 bg-gray-50/50 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-purple-900">2. Rangliste Jugend</h3>
-                    {youthPreview.length > 0 && (() => {
-                      const matchedCount = youthPreview.filter(i => !!i.matchedHelper).length;
-                      const allMatched = matchedCount === youthPreview.length;
-                      return (
+                    <select
+                      value={importYouthPeriod}
+                      onChange={e => setImportYouthPeriod(e.target.value)}
+                      className="text-xs font-bold bg-white border border-purple-200 text-purple-900 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+                      title="Ziel-Halbserie für Jugend"
+                    >
+                      {youthPeriodOptions.map(p => {
+                        const cnt = countForPeriod('YOUTH', p);
+                        return (
+                          <option key={p} value={p}>
+                            {formatPeriodLabel(p)} {cnt > 0 ? `(${cnt})` : '(neu)'}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  {countForPeriod('YOUTH', importYouthPeriod) > 0 ? (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      <strong>{formatPeriodLabel(importYouthPeriod)}</strong> enthält bereits{' '}
+                      {countForPeriod('YOUTH', importYouthPeriod)} Einträge. Für eine neue Halbserie oben umschalten.
+                    </div>
+                  ) : youthComparisonPeriod ? (
+                    <div className="flex items-center justify-between gap-2 bg-white border border-purple-200 rounded-lg px-2.5 py-1.5">
+                      <span className="text-[11px] text-gray-600">
+                        Unveränderte Meldung?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleCopyFromPreviousPeriod('YOUTH', youthComparisonPeriod, importYouthPeriod)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 hover:text-purple-900 disabled:opacity-50"
+                      >
+                        <Copy className="w-3 h-3" />
+                        1:1 aus {formatPeriodLabel(youthComparisonPeriod)} übernehmen
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {youthPreview.length > 0 && (() => {
+                    const matchedCount = youthPreview.filter(i => !!i.matchedHelper).length;
+                    const allMatched = matchedCount === youthPreview.length;
+                    return (
+                      <div className="flex justify-end">
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                             allMatched
@@ -502,9 +824,10 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                         >
                           {matchedCount} / {youthPreview.length} erkannt
                         </span>
-                      );
-                    })()}
-                  </div>
+                      </div>
+                    );
+                  })()}
+
                   <textarea
                     value={youthPasteText}
                     onChange={e => setYouthPasteText(e.target.value)}
@@ -515,32 +838,39 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
 
                   {youthPreview.length > 0 && (
                     <div className="max-h-52 overflow-y-auto border border-gray-200 rounded-lg bg-white divide-y divide-gray-100 text-xs">
-                      {youthPreview.map((item, idx) => (
-                        <div key={`y-${idx}`} className="pl-2.5 pr-4 py-1.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono font-bold text-purple-700 shrink-0">{item.rank}</span>
-                            <span className="truncate font-medium text-gray-800">{item.rawName}</span>
+                      {youthPreview.map((item, idx) => {
+                        const refRank = item.previousRank ?? item.comparisonRank;
+                        return (
+                          <div key={`y-${idx}`} className="pl-2.5 pr-4 py-1.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono font-bold text-purple-700 shrink-0">{item.rank}</span>
+                              <span className="truncate font-medium text-gray-800">{item.rawName}</span>
+                            </div>
+                            {item.status === 'UNMATCHED' ? (
+                              <select
+                                value={manualYouthMatches[item.rank] || ''}
+                                onChange={e => setManualYouthMatches(prev => ({ ...prev, [item.rank]: e.target.value }))}
+                                className="max-w-[140px] text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1.5 py-0.5 outline-none focus:ring-1 focus:ring-amber-500 shrink-0"
+                              >
+                                <option value="">Zuordnen…</option>
+                                {sortedHelperOptions.map(h => (
+                                  <option key={h.id} value={h.id}>{h.name}</option>
+                                ))}
+                              </select>
+                            ) : item.status === 'UNCHANGED' ? (
+                              <span className="text-[10px] text-gray-400 shrink-0">Unverändert</span>
+                            ) : refRank === item.rank ? (
+                              <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded shrink-0">
+                                Übernahme: {item.rank}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
+                                {refRank ? `${refRank} → ${item.rank}` : `Neu: ${item.rank}`}
+                              </span>
+                            )}
                           </div>
-                          {item.status === 'UNMATCHED' ? (
-                            <select
-                              value={manualYouthMatches[item.rank] || ''}
-                              onChange={e => setManualYouthMatches(prev => ({ ...prev, [item.rank]: e.target.value }))}
-                              className="max-w-[140px] text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1.5 py-0.5 outline-none focus:ring-1 focus:ring-amber-500 shrink-0"
-                            >
-                              <option value="">Zuordnen…</option>
-                              {sortedHelperOptions.map(h => (
-                                <option key={h.id} value={h.id}>{h.name}</option>
-                              ))}
-                            </select>
-                          ) : item.status === 'UNCHANGED' ? (
-                            <span className="text-[10px] text-gray-400 shrink-0">Unverändert</span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
-                              {item.previousRank ? `${item.previousRank} → ${item.rank}` : `Neu: ${item.rank}`}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -590,9 +920,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                   <span>
                     {isSaving
                       ? 'Löscht...'
-                      : viewCategory === 'YOUTH'
-                        ? 'Jugend-Rangliste löschen'
-                        : 'Erwachsenen-Rangliste löschen'}
+                      : `${formatPeriodLabel(activePeriod)} (${viewCategory === 'YOUTH' ? 'Jugend' : 'Erw.'}) löschen`}
                   </span>
                 </button>
               )}

@@ -1,3 +1,5 @@
+// [2026-12-09] [14:24] - BUGFIX: 'cleanForUpdate' ergänzt, damit Firestore 'updateDoc'-Aufrufe (z. B. in 'createTeamSlice.ts') optionale undefined-Felder sauber in 'deleteField()' übersetzen statt mit einem FirebaseError abzubrechen.
+// [2026-12-09] [11:12] - REFACTOR: Öffentliche Hilfsmethode 'cleanForBatch' ergänzt, damit auch gechunkte Firestore-WriteBatches ('updateHelpersBulk', 'saveMatchLineupsBulk') zuverlässig von undefined-Feldern bereinigt werden.
 // [2026-06-11] - ARCHITEKTUR-FIX: Starre schemaVersion-Prüfung durch abwärtskompatible Lazy-Migration (parseFloat) ersetzt. Verhindert Abstürze bei zukünftigen Datenmodell-Upgrades.
 // [2026-05-27] - ARCHITEKTUR-FIX: `partialUpdate`-Parameter in `saveDocument` eingeführt. Vollständiger Überschrieb (Standard) verhindert Geister-Daten. `sanitizeForFirestore` ersetzt gefährliches JSON.parse und schützt Firebase-Timestamps.
 // --- START OF FILE ---
@@ -42,6 +44,14 @@ export class DataProcessor {
       }
     }
     return sanitized;
+  }
+
+  static cleanForBatch<T>(obj: T): T {
+    return this.sanitizeForFirestore(obj, false) as T;
+  }
+
+  static cleanForUpdate<T>(obj: T): T {
+    return this.sanitizeForFirestore(obj, true) as T;
   }
 
   static async getDocument<T extends BaseDocument>(

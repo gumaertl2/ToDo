@@ -1,3 +1,4 @@
+// [2026-12-09] [11:23] - FEATURE: Kader-Sortierung in WhatsApp-Spieltagserinnerungen nutzt automatisch die zur Halbserie des Spiels gehörende Rangliste ('Vorrunde' vs. 'Rückrunde').
 // [2026-11-25] - FEATURE: Kader-Namen im WhatsApp-Erinnerungstext werden nach Team-Rangliste statt alphabetisch sortiert.
 // [2026-10-20] - FEATURE: Logistik-Informationen (Betreuer, Fahrer, Abfahrtszeit) aus dem Lineup werden nun automatisch in den WhatsApp-Erinnerungstext inkludiert.
 // [2026-10-20] - BUGFIX: WhatsApp-Kader Vorschau nutzt nun 'generateStableEventId' statt veralteter 'sanitizeId', um korrekte Spieler-Overrides aus der DB zu laden.
@@ -8,7 +9,12 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useClubStore } from '../../../store/useClubStore';
 import { generateStableEventId } from '../../Users/hooks/useMatchLineupMatrix';
-import { compareHelpersByRank, inferTeamRankingCategory } from '../../Users/utils/rankingUtils';
+import {
+  compareHelpersByRank,
+  getEventRankingPeriod,
+  inferTeamRankingCategory,
+  resolveEffectivePeriodForTarget
+} from '../../Users/utils/rankingUtils';
 
 export type ReminderModelType = 'calendarEvent' | 'task' | 'event' | 'subscription';
 
@@ -467,9 +473,17 @@ export const useRemindersData = () => {
               const storeLineup = (matchLineups || []).find(m => m.id === safeEventId);
               const activePlayerIds = storeLineup ? storeLineup.lineupHelperIds : (teamContext.defaultLineupHelperIds || []);
               const teamRankingCategory = inferTeamRankingCategory(teamContext);
+              const eventPeriod = getEventRankingPeriod(cachedEv);
+              const effectiveAdultPeriod = resolveEffectivePeriodForTarget(helpers, 'ADULT', eventPeriod);
+              const effectiveYouthPeriod = resolveEffectivePeriodForTarget(helpers, 'YOUTH', eventPeriod);
               const activePlayers = helpers
                 .filter(h => activePlayerIds.includes(h.id))
-                .sort((a, b) => compareHelpersByRank(a, b, teamRankingCategory));
+                .sort((a, b) =>
+                  compareHelpersByRank(a, b, teamRankingCategory, {
+                    adultPeriod: effectiveAdultPeriod,
+                    youthPeriod: effectiveYouthPeriod
+                  })
+                );
 
               // --- LOGISTIK (Betreuer, Fahrer, Abfahrt) ---
               const betreuerIds = storeLineup?.betreuerHelperIds || [];

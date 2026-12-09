@@ -1,3 +1,6 @@
+// [2026-12-09] [13:13] - DOCS-SYNC: Unterscheidung zwischen Wettkampf-Mannschaften und reinen Verteiler-Gruppen ("Gruppe / Verteiler" in Teams & Gruppen) im Handbuch ergänzt.
+// [2026-12-09] [11:52] - DOCS-SYNC: Einmalige Einblendung des Rundenwechsels (erst nach Einspielen der neuen Rangliste, für Vorstand/Admin & Mannschaftsführer) sowie Spielbetriebs-Sicht auf Jugendspieler für Captains dokumentiert.
+// [2026-12-09] [11:26] - DOCS-SYNC: Halbjahres-Ranglisten (Vorrunde/Rückrunde pro Spieljahr inkl. Historie & spieltaggenauer Zuordnung), Runden-Filter in der Saisonplanung sowie der Rundenwechsel-Assistent für Mannschaften im Handbuch ergänzt.
 // [2026-12-02] [10:47] - DOCS-SYNC: Startseite ("Nach Themen | Nach Datum", Kompass-Schnellfilter, Geburtstags- & Ehrungs-Radar), persönliches Kalender-Abo ("Meine Einsätze") sowie Vereins-Rangliste im Handbuch ergänzt.
 // [2026-10-18] - UX-CLEANUP: Header auf einzeiligen, ruhigen Segmented-Switch (Alle | Spielbetrieb | Vorstand | Admin) umgestellt und bunte Rahmen-Kästchen im Inhaltsverzeichnis zugunsten einer ruhigen, einheitlichen Übersicht entfernt (No UI-Clutter).
 // [2026-10-18] - UX-REFACTOR: Handbuch in 3 Zielgruppen-Welten (Spielbetrieb, Abteilungsleitung, Administratoren) gegliedert. Alle organisatorischen Leitplanken zu 100% erhalten und neue Features ergänzt.
@@ -302,6 +305,7 @@ export const HelpView: React.FC = () => {
                   <li><strong>Karten:</strong> Übersichtliche Spieltags-Karten (ideal auf dem Smartphone).</li>
                   <li><strong>Matrix:</strong> Die komplette Saison-Tabelle auf einen Blick (inkl. automatischem Einsatz-Zähler pro Spieler im Tabellenkopf).</li>
                   <li><strong>Dienste:</strong> Kompakte Logistik-Liste aller Spiele dieses Teams für Fahrer- und Betreuer-Einteilungen.</li>
+                  <li><strong>Runden-Filter (Gesamt | Vorrunde | Rückrunde):</strong> Sobald Vor- und Rückrunde im Kalender liegen, lassen sich Spielplan, Einsatz-Bilanz und Ranglisten-Reihenfolge gezielt auf eine Halbserie filtern.</li>
                 </ul>
               </div>
               <div className="bg-white border border-gray-200 p-4 rounded-lg shadow-sm border-l-4 border-l-blue-500">
@@ -453,7 +457,7 @@ export const HelpView: React.FC = () => {
           <HelpSection id="security" title="Teil 8: Sicherheit, Rechte & Berechtigungs-Matrix" icon={Lock} audience="admin">
             <p className="font-bold text-lg mb-4 text-blue-900">Wofür ist das da? Zur Steuerung der Zugriffsrechte, Pflege des Vereins-Adressbuchs und Einhaltung des Datenschutzes (DSGVO & Jugendschutz).</p>
 
-            <p className="mb-4 text-sm leading-relaxed">Im Menü <strong>User & Gruppen</strong> (Bereich <em>Verein & Rechte</em>) verwalten Administratoren die Vereinsstruktur über fünf klar getrennte Reiter: <strong>Mitglieder</strong> (Adressbuch, In-App-Rangliste für Erwachsene & Jugend inkl. Copy-&-Paste-Import aus click-TT sowie CSV-Import), <strong>Teams & Gruppen</strong> (Mannschaften, Stammkader & Heimhallen), <strong>Ehrungen & Jubiläen</strong> (sortierbar nach <em>Nächste zuerst</em> oder Kalenderjahr), <strong>Vorstand</strong> (aktive App-Verantwortliche) sowie <strong>Rollen & Ämter</strong>.</p>
+            <p className="mb-4 text-sm leading-relaxed">Im Menü <strong>User & Gruppen</strong> (Bereich <em>Verein & Rechte</em>) verwalten Administratoren die Vereinsstruktur über fünf klar getrennte Reiter: <strong>Mitglieder</strong> (Adressbuch, In-App-Rangliste für Erwachsene & Jugend mit Halbjahres-Historie wie <em>Vorrunde 26/27</em> und <em>Rückrunde 26/27</em>, Copy-&-Paste-Import aus click-TT, 1-Klick-Übernahme aus der Vorrunde, Einzel-Löschung alter Halbserien sowie CSV-Import), <strong>Teams & Gruppen</strong> (Wettkampf-Mannschaften mit Stammkader, Heimhallen und dem Button <strong>Rundenwechsel</strong> beim Wechsel auf die Rückrunde – sowie reine <strong>Gruppen / Verteiler</strong> wie z.B. <em>Abteilungsleitung</em> oder <em>Trainerteam</em> ohne Spielbetriebs-Ballast für Termin- und Erinnerungs-Zuweisungen), <strong>Ehrungen & Jubiläen</strong> (sortierbar nach <em>Nächste zuerst</em> oder Kalenderjahr), <strong>Vorstand</strong> (aktive App-Verantwortliche) sowie <strong>Rollen & Ämter</strong>.</p>
 
             <div className="bg-blue-50 border border-blue-100 p-5 rounded-lg mb-6">
               <h4 className="font-bold text-blue-900 mb-2">Die Berechtigungs-Matrix (Rollen-Profile)</h4>
@@ -468,7 +472,7 @@ export const HelpView: React.FC = () => {
               <h4 className="font-bold text-red-900 mb-2">Zweistufige DSGVO- & Jugendschutz-Firewall</h4>
               <p className="text-sm text-red-800 mb-2">Das System schützt sensible Mitgliederdaten vollautomatisch im Hintergrund:</p>
               <ul className="list-disc pl-5 text-sm text-red-800 space-y-1">
-                <li><strong>Jugendschutz:</strong> Kinder und Jugendliche (Status <em>JUGEND</em>) sind nur für Nutzer sichtbar, deren Rollen-Profil das Recht <strong>"Jugend-Daten sehen"</strong> (z.B. Jugendtrainer/Vorstand) oder <em>Mitglieder verwalten</em> besitzt.</li>
+                <li><strong>Jugendschutz:</strong> Kinder und Jugendliche (Status <em>JUGEND</em>) sind nur für Nutzer sichtbar, deren Rollen-Profil das Recht <strong>"Jugend-Daten sehen"</strong> (z.B. Jugendtrainer/Vorstand) oder <em>Mitglieder verwalten</em> besitzt, sowie für eingetragene Mannschaftsführer zur Durchführung des Spielbetriebs (Aufstellungen &amp; Ersatzspieler; Kontaktdaten ohne DSGVO-Freigabe bleiben geschwärzt).</li>
                 <li><strong>Passiv-Mitglieder-Schutz:</strong> Passive Mitglieder werden für normale Nutzer komplett ausgeblendet und sind nur mit dem Recht <strong>"Ehrungen sehen"</strong> (für das Jubiläums-Radar) sichtbar.</li>
                 <li><strong>Opt-In Adressbuch:</strong> Kontaktdaten aktiver Mitglieder (Telefon/E-Mail) werden anderen normalen Mitgliedern nur angezeigt, wenn beide Seiten im DSGVO-Clickwrap zugestimmt haben.</li>
               </ul>

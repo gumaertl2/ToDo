@@ -1,3 +1,4 @@
+// [2026-12-09] [11:12] - FEATURE: 'saveMatchLineupsBulk' (inkl. Optimistic Store-Update, Sanitization und 400er Batch-Chunking) für das revisionssichere Einfrieren der Vorrunde und Smart-Merge der Rückrunde beim Rundenwechsel ergänzt.
 // [2026-10-17] - OPTIMIZATION: Firebase onSnapshot Listener-Zerstörung in fetchMatchLineups verhindert (Early Return), um Free-Tier Lese-Quoten zu sparen.
 // [2026-09-30] - FEATURE: Store unterstützt nun 'availabilities' und 'isLocked' (Base & Override V2).
 // [2026-09-28] - BUGFIX: Optimistic Store-Update in saveMatchLineup hinzugefügt, um "Geister-Speichern" zu verhindern.
@@ -7,7 +8,7 @@ import type { StateCreator } from 'zustand';
 import type { MatchLineup } from '../../core/types/models';
 import { DataProcessor } from '../../services/DataProcessor';
 import type { Result } from '../../core/types/shared';
-import { collection, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 
 export interface MatchLineupSlice {
@@ -17,6 +18,7 @@ export interface MatchLineupSlice {
   
   fetchMatchLineups: () => Promise<void>;
   saveMatchLineup: (lineup: MatchLineup) => Promise<Result<void>>;
+  saveMatchLineupsBulk: (lineups: MatchLineup[]) => Promise<Result<void>>;
   deleteMatchLineup: (id: string) => Promise<Result<void>>;
 }
 
@@ -64,6 +66,35 @@ export const createMatchLineupSlice: StateCreator<MatchLineupSlice, [], [], Matc
 
     // Danach lautlos im Hintergrund an die Datenbank senden
     return await DataProcessor.saveDocument<MatchLineup>('match_lineups', lineup.id, dataToSave);
+  },
+
+  saveMatchLineupsBulk: async (lineups) => {
+    if (lineups.length === 0) return { success: true, data: undefined };
+    const now = Date.now();
+    const prepared = lineups.map(l => ({ ...l, updatedAt: now }));
+    const idSet = new Set(prepared.map(l => l.id));
+
+    set((state) => ({
+      matchLineups: [
+        ...state.matchLineups.filter(m => !idSet.has(m.id)),
+        ...prepared
+      ]
+    }));
+
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < prepared.length; i += CHUNK_SIZE) {
+        const chunk = prepared.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach(item => {
+          batch.set(doc(db, 'match_lineups', item.id), DataProcessor.cleanForBatch(item));
+        });
+        await batch.commit();
+      }
+      return { success: true, data: undefined };
+    } catch (e) {
+      return { success: false, error: e as Error };
+    }
   },
   
   deleteMatchLineup: async (id) => {

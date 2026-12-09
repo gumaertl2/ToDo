@@ -1,3 +1,6 @@
+// [2026-12-09] [13:11] - SCHEMA: Optionales Feld 'isGroupOnly' am Team-Modell ergänzt (unterscheidet reine Verteiler-/Erinnerungs-Gruppen wie "Abteilungsleitung" von Punktspiel-Mannschaften).
+// [2026-12-09] [11:47] - SCHEMA: Optionales Feld 'appliedRankingPeriod' am Team-Modell ergänzt (steuert das einmalige Ein-/Ausblenden des Rundenwechsel-Buttons pro Halbserie).
+// [2026-12-09] [11:12] - SCHEMA: Optionale Halbjahres-Ranglisten-Felder ('rankAdultByPeriod', 'rankYouthByPeriod') im Helper-Modell ergänzt (Historie & Vorrunde/Rückrunde pro Spieljahr, abwärtskompatibel zu 'rankAdult'/'rankYouth').
 // src/core/types/models.ts
 // [2026-12-01] - SCHEMA: Optionales Feld 'celebrationTemplates' im User-Modell ergänzt (individuelle WhatsApp-Glückwunschtexte pro Vorstandsmitglied).
 // [2026-11-25] - SCHEMA: Optionale Ranglisten-Felder ('rankAdult', 'rankYouth' auf Helper und 'rankingCategory' auf Team) für die spielstärkebasierte Sortierung ergänzt.
@@ -137,6 +140,8 @@ export interface Team extends BaseDocument {
   requiresFahrer?: boolean;
   homeArenaAddress?: string;
   rankingCategory?: 'ADULT' | 'YOUTH';
+  appliedRankingPeriod?: string;
+  isGroupOnly?: boolean;
 }
 
 export interface Group extends BaseDocument {
@@ -177,6 +182,8 @@ export interface Helper extends BaseDocument {
   lastAppLoginAt?: number;
   rankAdult?: string;
   rankYouth?: string;
+  rankAdultByPeriod?: Record<string, string>;
+  rankYouthByPeriod?: Record<string, string>;
 }
 
 export interface PollOption {

@@ -1,3 +1,5 @@
+// [2026-12-09] [11:47] - SEC-FEATURE: Eingetragene Mannschaftsführer ('captainHelperIds') erhalten in der Store-Firewall Spielbetriebs-Sicht auf 'JUGEND'-Spieler (Name, Alias, Rang), während Passiv-Schutz und DSGVO-Kontaktdaten-Schwärzung strikt bestehen bleiben.
+// [2026-12-09] [11:12] - FEATURE: 'updateHelpersBulk' (inkl. 400er Batch-Chunking & Sanitization) für atomare Halbjahres-Ranglisten-Importe und -Bereinigungen ergänzt.
 // [2026-10-17] - OPTIMIZATION: Firebase onSnapshot Listener-Zerstörung in fetchUsersAndHelpers & fetchRoleProfiles verhindert (Early Return), um Free-Tier Lese-Quoten zu sparen.
 // [2026-07-27] - SEC-FEATURE: Neues Recht 'viewJugend' in Standard-Profile und die harte Filter-Pipeline integriert (DSGVO-Schutz Minderjährige).
 // [2026-07-26] - SEC-FIX: Rechte-Prüfung in updateFilteredHelpers repariert. (Fehlerhaftes Überschreiben von Rollen-Profilen durch leere User-Rechte behoben, was Admins blockiert hat).
@@ -28,10 +30,12 @@ export interface UserSlice {
   
   fetchUsersAndHelpers: () => Promise<void>;
   fetchRoleProfiles: () => Promise<void>;
+  refreshHelperFirewall: () => void;
   
   addHelper: (helper: Helper) => Promise<Result<void>>;
   addHelpersBulk: (helpersList: Helper[]) => Promise<Result<void>>;
   updateHelper: (helper: Helper) => Promise<Result<void>>;
+  updateHelpersBulk: (helpersList: Helper[]) => Promise<Result<void>>;
   deleteHelper: (helperId: string) => Promise<Result<void>>;
   cleanupExpiredHelpers: () => Helper[];
   
@@ -54,6 +58,8 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
   const updateFilteredHelpers = () => {
     const globalState = get();
     const currentUser = globalState.user;
+    const myHelper = currentUser ? allHelpers.find(h => h.email?.toLowerCase() === currentUser.email?.toLowerCase()) : null;
+    const isAnyTeamCaptain = !!(myHelper && (globalState.teams ?? []).some(t => t.captainHelperIds?.includes(myHelper.id)));
     
     let canSeeAllMembers = false;
     let canSeePassiv = false;
@@ -69,12 +75,11 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
       const hasJugend = userPerms.viewJugend !== undefined ? !!userPerms.viewJugend : !!rolePerms.viewJugend;
       
       canSeePassiv = hasManage || hasEhrungen;
-      canSeeJugend = hasManage || hasJugend;
+      canSeeJugend = hasManage || hasJugend || isAnyTeamCaptain;
       canSeeAllMembers = canSeePassiv && canSeeJugend; // Nur wer beides darf, überspringt die Filter komplett
     }
 
     let filtered = allHelpers;
-    const myHelper = currentUser ? allHelpers.find(h => h.email?.toLowerCase() === currentUser.email?.toLowerCase()) : null;
 
     // 2. STUFE 1: Harte Filterung der passiven Mitglieder und Jugendlichen
     if (!canSeeAllMembers) {
@@ -128,6 +133,10 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
     unsubHelpers: null,
     unsubGroups: null,
     unsubRoleProfiles: null,
+
+    refreshHelperFirewall: () => {
+      updateFilteredHelpers();
+    },
 
     fetchRoleProfiles: async () => {
       // CHIRURGISCHER EINGRIFF: Quoten-Falle geschlossen!
@@ -221,6 +230,24 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
     },
     
     updateHelper: async (helper) => await DataProcessor.saveDocument<Helper>('helpers', helper.id, helper),
+
+    updateHelpersBulk: async (helpersList: Helper[]) => {
+      if (helpersList.length === 0) return { success: true, data: undefined };
+      try {
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < helpersList.length; i += CHUNK_SIZE) {
+          const chunk = helpersList.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          chunk.forEach(h => {
+            batch.set(doc(db, 'helpers', h.id), DataProcessor.cleanForBatch(h));
+          });
+          await batch.commit();
+        }
+        return { success: true, data: undefined };
+      } catch (error) {
+        return { success: false, error: error as Error };
+      }
+    },
     
     deleteHelper: async (helperId) => {
       try {

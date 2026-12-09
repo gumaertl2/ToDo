@@ -1,3 +1,4 @@
+// [2026-12-09] [11:25] - FEATURE: Runden-Filter ('Gesamt | Vorrunde | Rückrunde') sowie halbseriengenaue Rang-Anzeige für Joker-Auswahl und Ranglisten-Button ergänzt.
 // [2026-11-25] - FEATURE: Direkter Button "Rangliste" im Header zum Öffnen der kompletten In-App-Rangliste.
 // [2026-10-17] - BUGFIX: Ungenutzte Joker-Props aus dem <MatchLineupCardsView> Aufruf entfernt (behebt TS2322 Build-Error).
 // [2026-10-16] - UX-REFACTOR: Sauberer Tab-Wechsel (Karten | Matrix | Dienste) im Header ohne redundante Unterbalken, ehrlicher "Fertig"-Button im Footer.
@@ -17,14 +18,14 @@
 // src/features/Users/components/MatchLineupMatrixModal.tsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Calendar as CalendarIcon, UserPlus, Search, LayoutList, Table as TableIcon, Car, Award } from 'lucide-react';
-import type { Team } from '../../../core/types/models';
+import type { Team, Helper } from '../../../core/types/models';
 import { useMatchLineupMatrix } from '../hooks/useMatchLineupMatrix';
 import { MatchLineupMatrixTable } from './MatchLineupMatrixTable';
 import { MatchLineupCardsView } from './MatchLineupCardsView';
 import { CalendarListView } from '../../Events/components/CalendarListView';
 import type { AdaptedEvent } from '../../Events/hooks/useCalendarEvents';
 import { RankingOverviewModal } from './RankingOverviewModal';
-import { inferTeamRankingCategory } from '../utils/rankingUtils';
+import { getHelperRank, inferTeamRankingCategory } from '../utils/rankingUtils';
 
 interface MatchLineupMatrixModalProps {
   team: Team;
@@ -38,8 +39,17 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
   const matrixData = useMatchLineupMatrix(team, focusedEventId, isReadOnly);
   const [isRankingOpen, setIsRankingOpen] = useState(false);
   const teamCategory = inferTeamRankingCategory(team);
-  const getRelevantRank = (h: { rankAdult?: string; rankYouth?: string }) =>
-    teamCategory === 'YOUTH' ? (h.rankYouth || h.rankAdult) : (h.rankAdult || h.rankYouth);
+  const getRelevantRank = (h: Helper) =>
+    teamCategory === 'YOUTH'
+      ? (getHelperRank(h, 'YOUTH', matrixData.effectiveYouthPeriod) || getHelperRank(h, 'ADULT', matrixData.effectiveAdultPeriod))
+      : (getHelperRank(h, 'ADULT', matrixData.effectiveAdultPeriod) || getHelperRank(h, 'YOUTH', matrixData.effectiveYouthPeriod));
+
+  const activeRoundLabel =
+    matrixData.effectiveRoundFilter === 'VR'
+      ? 'Vorrunde'
+      : matrixData.effectiveRoundFilter === 'RR'
+        ? 'Rückrunde'
+        : 'Gesamte Saison';
 
   // --- ANSICHTS-MODUS (Langzeitgedächtnis via localStorage) ---
   const [viewMode, setViewMode] = useState<'cards' | 'matrix' | 'dienste'>(() => {
@@ -90,7 +100,31 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
                 : (isReadOnly ? `Saison-Übersicht: ${team.name}` : `Saison-Planung: ${team.name}`)}
             </h2>
             {matrixData.linkedSubscription && (
-              <p className="text-xs text-gray-500 mt-1 line-clamp-1">Team: {team.name} | Abo: {matrixData.linkedSubscription.name}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <p className="text-xs text-gray-500 line-clamp-1">Team: {team.name} | Abo: {matrixData.linkedSubscription.name}</p>
+                {matrixData.hasBothRounds && (
+                  <div className="inline-flex items-center bg-gray-200/80 p-0.5 rounded-lg border border-gray-200">
+                    {([
+                      { id: 'ALL', label: 'Gesamt' },
+                      { id: 'VR', label: 'Vorrunde' },
+                      { id: 'RR', label: 'Rückrunde' }
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => matrixData.setRoundFilter(opt.id)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all ${
+                          matrixData.effectiveRoundFilter === opt.id
+                            ? 'bg-white text-blue-700 shadow-2xs'
+                            : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
           
@@ -308,6 +342,7 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
             <MatchLineupCardsView 
               team={team}
               subscriptionColor={matrixData.linkedSubscription.color}
+              roundLabel={activeRoundLabel}
               focusedEventId={focusedEventId}
               isReadOnly={isReadOnly}
               events={matrixData.events}
@@ -378,6 +413,7 @@ export const MatchLineupMatrixModal: React.FC<MatchLineupMatrixModalProps> = ({ 
       {isRankingOpen && (
         <RankingOverviewModal
           initialCategory={inferTeamRankingCategory(team)}
+          initialPeriod={matrixData.targetMatrixPeriod}
           onClose={() => setIsRankingOpen(false)}
         />
       )}

@@ -1,3 +1,4 @@
+// [2026-12-09] [13:12] - UX-IMPROVEMENT: Zeigt bei reinen Verteiler-Gruppen ('isGroupOnly') im Untertitel "Gruppe / Verteiler" statt "Team (Zentraler Bezug)".
 // [2026-10-17] - REFACTOR: Snapshot-Expansion entfernt. Der SmartEntityPicker fügt bei Team-Auswahl keine automatischen helperIds mehr hinzu, wodurch Teams nun absolut sauber und dynamisch als reine Team-IDs referenziert werden.
 // [2026-06-03] - UX-FIX: SmartEntityPicker stark verbessert. Suchfeld wird nun auch bei Obergruppen ("Alle", "Aktiv") gelöscht, wenn es der einzige Treffer ist. Fokus bleibt danach im Suchfeld. Ein X-Button zum schnellen Löschen wurde hinzugefügt, und der Text im Eingabefeld wird bei Klicks automatisch markiert (Auto-Select), um ihn direkt überschreiben zu können (Frictionless UI).
 // [2026-05-16] - UX-FIX: closeOnSelect Prop hinzugefügt, um Single-Select-Dropdowns (wie Absender) nach Auswahl sofort zu schließen
@@ -105,7 +106,7 @@ export const SmartEntityPicker: React.FC<SmartEntityPickerProps> = ({
       teams.forEach(t => {
         list.push({
           id: t.id, name: t.name, type: 'TEAM',
-          subtext: 'Team (Zentraler Bezug)', isSelected: selections.teamIds.includes(t.id)
+          subtext: t.isGroupOnly ? 'Gruppe / Verteiler' : 'Team (Zentraler Bezug)', isSelected: selections.teamIds.includes(t.id)
         });
       });
     }

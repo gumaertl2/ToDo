@@ -1,3 +1,4 @@
+// [2026-12-09] [11:23] - FEATURE: Kader-Sortierung und Ranglisten-Button nutzen automatisch die zum jeweiligen Spiel gehörende Halbserien-Rangliste (z. B. 'Vorrunde 26/27' vs. 'Rückrunde 26/27').
 // [2026-11-25] - FEATURE: Kader-Anzeige nach Team-Rangliste sortiert sowie direkter Button zum Öffnen der kompletten In-App-Rangliste (RankingOverviewModal) ergänzt.
 // [2026-11-07] - BUGFIX: Exklusives iCal-Enddatum bei Ganztagesterminen (00:00 sowie 01:00/02:00 UTC-Versatz) in renderTimeDetails sauber auf den inklusiven Endtag zurückgerechnet (behebt "Silvester bis 1. Januar" / "Ferien bis 9. Januar").
 // [2026-10-26] - BUGFIX: nuScore Scanner nutzt nun den reinen Original-Titel (ohne vorangestelltes Abo-Kürzel wie H1/H3) und prüft Orts-/Vereinsnamen mit Wortgrenzen, damit "Puchheim" nicht mit "Puchheim-Ort" verwechselt wird.
@@ -24,7 +25,12 @@ import { useClubStore } from '../../store/useClubStore';
 import { X, MapPin, AlignLeft, Calendar as CalIcon, Clock, Info, Edit3, UserPlus, Users, MessageCircle, Key, Copy, Check, Truck, Trophy, Award } from 'lucide-react';
 import { MatchLineupMatrixModal } from '../Users/components/MatchLineupMatrixModal';
 import { RankingOverviewModal } from '../Users/components/RankingOverviewModal';
-import { compareHelpersByRank, inferTeamRankingCategory } from '../Users/utils/rankingUtils';
+import {
+  compareHelpersByRank,
+  getEventRankingPeriod,
+  inferTeamRankingCategory,
+  resolveEffectivePeriodForTarget
+} from '../Users/utils/rankingUtils';
 import { EventPollWidget } from './components/EventPollWidget';
 import type { MatchLineup } from '../../core/types/models';
 import { generateStableEventId } from '../Users/hooks/useMatchLineupMatrix';
@@ -80,9 +86,22 @@ export const CalendarIcsDetailModal: React.FC<Props> = ({
   const activePlayerIds = storeLineup ? storeLineup.lineupHelperIds : (teamContext?.defaultLineupHelperIds || []);
   
   const teamRankingCategory = inferTeamRankingCategory(teamContext);
+  const eventForPeriod = cachedEvent || (event.sourceEvent?.startTime ? event.sourceEvent : {
+    startTime: event.start.getTime(),
+    description: event.description
+  });
+  const eventRankingPeriod = getEventRankingPeriod(eventForPeriod);
+  const effectiveAdultPeriod = resolveEffectivePeriodForTarget(helpers, 'ADULT', eventRankingPeriod);
+  const effectiveYouthPeriod = resolveEffectivePeriodForTarget(helpers, 'YOUTH', eventRankingPeriod);
+
   const activePlayers = helpers
     .filter(h => activePlayerIds.includes(h.id))
-    .sort((a, b) => compareHelpersByRank(a, b, teamRankingCategory));
+    .sort((a, b) =>
+      compareHelpersByRank(a, b, teamRankingCategory, {
+        adultPeriod: effectiveAdultPeriod,
+        youthPeriod: effectiveYouthPeriod
+      })
+    );
   // ---------------------
 
   // --- HEIMSPIEL & LOGISTIK SICHTBARKEIT ---
@@ -621,6 +640,7 @@ export const CalendarIcsDetailModal: React.FC<Props> = ({
       {isRankingOpen && (
         <RankingOverviewModal
           initialCategory={teamRankingCategory}
+          initialPeriod={eventRankingPeriod}
           onClose={() => setIsRankingOpen(false)}
         />
       )}

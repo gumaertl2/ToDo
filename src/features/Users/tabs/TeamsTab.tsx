@@ -1,3 +1,6 @@
+// [2026-12-09] [13:12] - UX-FEATURE: Reine Verteiler-Gruppen ('isGroupOnly', z. B. "Abteilungsleitung") optisch von Spielbetriebs-Mannschaften getrennt unter "Gruppen & Verteiler" eingeordnet sowie 'Saison planen', 'Stamm' und 'Captain' auf Gruppen-Kacheln ausgeblendet.
+// [2026-12-09] [11:50] - UX & SEC: Rundenwechsel-Button erscheint nur bei tatsächlich neu eingespielter Halbserien-Rangliste, verschwindet nach Durchführung pro Team sofort wieder und ist für Admins/Vorstand sowie den jeweiligen Mannschaftsführer sichtbar.
+// [2026-12-09] [11:21] - FEATURE: Admin-Button "Rundenwechsel" (TeamRoundTransitionModal) in Mannschafts-Kacheln mit verknüpftem Spielplan-Abo integriert (Vorrunde einfrieren & Rückrunden-Stammkader per Smart-Merge anwenden).
 // [2026-11-25] - FEATURE: Sortier-Umschalter (Rangliste vs. Name, localStorage-persistiert) für die Mitgliederlisten in allen Team-Kacheln integriert.
 // [2026-10-12] - BUGFIX: URL-based Deep-Linking (?matrix=teamId) hinzugefügt, um Safari-Reloads (z.B. beim Zurückkehren von Google Maps) sicher zu überleben.
 // [2026-10-09] - UX-FIX: Button-Text in der Team-Kachel von "Umbenennen" in "Einstellungen" geändert.
@@ -13,10 +16,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useClubStore } from '../../../store/useClubStore';
-import { Edit2, Trash2, Users, User, Star, Shield, Calendar, Award, ArrowDownAZ } from 'lucide-react';
+import { Edit2, Trash2, Users, User, Star, Shield, Calendar, Award, ArrowDownAZ, RefreshCw } from 'lucide-react';
 import type { Team } from '../../../core/types/models';
 import { MatchLineupMatrixModal } from '../components/MatchLineupMatrixModal';
-import { compareHelpersByRank, inferTeamRankingCategory } from '../utils/rankingUtils';
+import { TeamRoundTransitionModal } from '../components/TeamRoundTransitionModal';
+import {
+  LEGACY_INITIAL_PERIOD,
+  compareHelpersByRank,
+  comparePeriodKeys,
+  formatPeriodLabel,
+  getLatestPopulatedPeriod,
+  inferTeamRankingCategory
+} from '../utils/rankingUtils';
 
 interface TeamsTabProps {
   openTeamEditor: (t?: Team) => void;
@@ -24,11 +35,12 @@ interface TeamsTabProps {
 }
 
 export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMitglieder }) => {
-  const { teams, helpers, deleteTeam, updateTeam, setFocusedHelperId, user } = useClubStore();
+  const { teams, helpers, calendarSubscriptions, deleteTeam, updateTeam, setFocusedHelperId, user } = useClubStore();
   
   // --- DEEP LINKING STATE ---
   const [searchParams, setSearchParams] = useSearchParams();
   const [planningTeam, setPlanningTeam] = useState<Team | null>(null);
+  const [transitionTeam, setTransitionTeam] = useState<Team | null>(null);
   const [memberSortMode, setMemberSortMode] = useState<'rank' | 'name'>(() => {
     try {
       return localStorage.getItem('papatodo_teams_member_sort') === 'name' ? 'name' : 'rank';
@@ -79,7 +91,8 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
   }, [user, helpers]);
 
   const handleDelete = async (team: Team) => {
-    if (window.confirm(`Möchtest du das Team "${team.name}" wirklich löschen?`)) {
+    const entityLabel = team.isGroupOnly ? 'die Gruppe' : 'das Team';
+    if (window.confirm(`Möchtest du ${entityLabel} "${team.name}" wirklich löschen?`)) {
       if (team.id) {
         await deleteTeam(team.id);
       }
@@ -100,6 +113,180 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
       ? current.filter(id => id !== helperId)
       : [...current, helperId];
     await updateTeam({ ...team, defaultLineupHelperIds: updated });
+  };
+
+  const matchTeams = useMemo(() => teams.filter(t => !t.isGroupOnly), [teams]);
+  const verteilerGroups = useMemo(() => teams.filter(t => Boolean(t.isGroupOnly)), [teams]);
+
+  const renderTeamCard = (team: Team) => {
+    const isPureGroup = Boolean(team.isGroupOnly);
+    const teamCategory = inferTeamRankingCategory(team);
+    const teamMembers = helpers
+      .filter(h => h.teamIds?.includes(team.id))
+      .sort((a, b) =>
+        !isPureGroup && memberSortMode === 'rank'
+          ? compareHelpersByRank(a, b, teamCategory)
+          : (a.name || '').localeCompare(b.name || '', 'de')
+      );
+
+    const isCaptain = !isPureGroup && currentUserHelperId && team.captainHelperIds?.includes(currentUserHelperId);
+    const isTeamMember = currentUserHelperId && teamMembers.some(m => m.id === currentUserHelperId);
+
+    const hasFooterAccess = canManageMitglieder || isCaptain;
+    const showMatrixButton = !isPureGroup && (hasFooterAccess || isTeamMember);
+    const showCardFooter = isPureGroup ? canManageMitglieder : showMatrixButton;
+    const hasLinkedMatchSub = !isPureGroup && calendarSubscriptions.some(sub => sub.reminderRecipientTeamIds?.includes(team.id));
+    const latestCategoryPeriod = !isPureGroup ? getLatestPopulatedPeriod(helpers, teamCategory) : undefined;
+    const appliedPeriod = team.appliedRankingPeriod || LEGACY_INITIAL_PERIOD;
+    const hasPendingRoundTransition = !!(
+      !isPureGroup &&
+      hasFooterAccess &&
+      hasLinkedMatchSub &&
+      latestCategoryPeriod &&
+      comparePeriodKeys(latestCategoryPeriod, appliedPeriod) > 0
+    );
+
+    return (
+      <div key={team.id} className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col h-full">
+        {/* Header: Team / Gruppen-Name & Anzahl */}
+        <div className="p-4 border-b border-gray-50 bg-gray-50/50 rounded-t-xl flex justify-between items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Users className={`w-5 h-5 shrink-0 ${isPureGroup ? 'text-indigo-600' : 'text-blue-600'}`} />
+            <h3 className="text-lg font-bold text-gray-900 truncate">{team.name}</h3>
+            {isPureGroup && (
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md shrink-0">
+                Gruppe
+              </span>
+            )}
+          </div>
+          <span className={`${isPureGroup ? 'bg-indigo-100 text-indigo-700' : 'bg-blue-100 text-blue-700'} text-xs font-bold px-2 py-1 rounded-full shrink-0`}>
+            {teamMembers.length}
+          </span>
+        </div>
+
+        {/* Body: Liste der Namen */}
+        <div className="p-4 flex-1">
+          <div className="flex justify-between items-end mb-3">
+            <h4 className="text-[10px] uppercase tracking-wider font-bold text-gray-400">
+              {isPureGroup ? 'Mitglieder' : 'Mitglieder / Kader'}
+            </h4>
+            {!isPureGroup && (
+              <div className="flex gap-3">
+                <span className="flex items-center text-[9px] text-gray-400 font-bold"><Star className="w-3 h-3 mr-0.5 text-yellow-500" /> Stamm</span>
+                <span className="flex items-center text-[9px] text-gray-400 font-bold"><Shield className="w-3 h-3 mr-0.5 text-blue-600" /> Captain</span>
+              </div>
+            )}
+          </div>
+
+          {teamMembers.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              {teamMembers.map(m => {
+                if (!m.id) return null;
+                const isTeamCaptain = !isPureGroup && (team.captainHelperIds?.includes(m.id) || false);
+                const isLineup = !isPureGroup && (team.defaultLineupHelperIds?.includes(m.id) || false);
+
+                return (
+                  <div key={m.id} className="flex items-stretch justify-between bg-gray-50 border border-gray-200 rounded-md transition-colors overflow-hidden group">
+                    {/* Name (Klickbar für Profil-Fokus) */}
+                    <button 
+                      onClick={() => setFocusedHelperId(m.id)}
+                      title={`${m.name} in der Mitgliederliste anzeigen`}
+                      className="flex items-center gap-2 px-2.5 py-1.5 flex-1 text-left hover:bg-blue-50 focus:outline-none transition-colors"
+                    >
+                      <User className="w-3.5 h-3.5 text-gray-400" />
+                      <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700">{m.name}</span>
+                    </button>
+
+                    {/* Action Buttons für Admins (nur bei Spielbetriebs-Mannschaften) */}
+                    {!isPureGroup && (
+                      canManageMitglieder ? (
+                        <div className="flex items-center bg-white border-l border-gray-200 divide-x divide-gray-100">
+                          <button
+                            onClick={() => toggleDefaultLineup(team, m.id)}
+                            title="Als Stammspieler (Fundament) festlegen/entfernen"
+                            className={`px-2 py-1.5 transition-colors ${isLineup ? 'bg-yellow-50 text-yellow-500 hover:bg-yellow-100' : 'text-gray-300 hover:text-yellow-500 hover:bg-gray-50'}`}
+                          >
+                            <Star className="w-4 h-4" fill={isLineup ? "currentColor" : "none"} />
+                          </button>
+                          <button
+                            onClick={() => toggleCaptain(team, m.id)}
+                            title="Als Mannschaftsführer (Recht) festlegen/entfernen"
+                            className={`px-2 py-1.5 transition-colors ${isTeamCaptain ? 'bg-blue-50 text-blue-600 hover:bg-blue-100' : 'text-gray-300 hover:text-blue-600 hover:bg-gray-50'}`}
+                          >
+                            <Shield className="w-4 h-4" fill={isTeamCaptain ? "currentColor" : "none"} />
+                          </button>
+                        </div>
+                      ) : (
+                        /* Anzeige der Icons für normale Mitglieder ohne Schreibrecht */
+                        (isLineup || isTeamCaptain) && (
+                          <div className="flex items-center gap-1.5 px-2 bg-white border-l border-gray-200">
+                            {isLineup && <Star className="w-3.5 h-3.5 text-yellow-500" fill="currentColor" />}
+                            {isTeamCaptain && <Shield className="w-3.5 h-3.5 text-blue-600" fill="currentColor" />}
+                          </div>
+                        )
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-400 italic">Noch keine Mitglieder zugewiesen.</p>
+          )}
+        </div>
+
+        {/* Footer: Admin- & Captain-Aktionen (Mobile Optimized) */}
+        {showCardFooter && (
+          <div className="p-3 border-t border-gray-100 flex flex-col gap-2 bg-gray-50 rounded-b-xl">
+            {showMatrixButton && (
+              <button 
+                onClick={() => handleOpenMatrix(team)}
+                className={`flex items-center justify-center w-full gap-1.5 px-3 py-2 text-sm font-bold text-white rounded-lg transition shadow-sm ${hasFooterAccess ? 'bg-blue-600 hover:bg-blue-700' : 'bg-indigo-500 hover:bg-indigo-600'}`}
+                title={hasFooterAccess ? "Saison-Planung (Aufstellung) öffnen" : "Saison-Übersicht ansehen"}
+              >
+                <Calendar className="w-4 h-4" />
+                {hasFooterAccess ? 'Saison planen' : 'Saison-Übersicht'}
+              </button>
+            )}
+
+            {/* Einmaliger Rundenwechsel-Hinweis für Admins/Vorstand & den jeweiligen MF */}
+            {hasPendingRoundTransition && latestCategoryPeriod && (
+              <button
+                type="button"
+                onClick={() => setTransitionTeam(team)}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition shadow-2xs"
+                title="Vorrunde einfrieren & neuen Stammkader verlustfrei anwenden"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
+                Rundenwechsel ({formatPeriodLabel(latestCategoryPeriod)})
+              </button>
+            )}
+
+            {/* Sekundäre Buttons für Admins - 50/50 aufgeteilt */}
+            {canManageMitglieder && (
+              <div className="flex gap-2 w-full">
+                <button 
+                  onClick={() => openTeamEditor(team)}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-gray-600 bg-white hover:text-blue-600 hover:bg-blue-50 border border-gray-200 rounded-lg transition shadow-sm"
+                  title={isPureGroup ? 'Gruppen-Einstellungen' : 'Team-Einstellungen'}
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  Einstellungen
+                </button>
+                <button 
+                  onClick={() => handleDelete(team)}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-gray-600 bg-white hover:text-red-600 hover:bg-red-50 border border-gray-200 rounded-lg transition shadow-sm"
+                  title={isPureGroup ? 'Gruppe löschen' : 'Team löschen'}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Löschen
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   if (teams.length === 0) {
@@ -141,142 +328,28 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {teams.map(team => {
-          const teamCategory = inferTeamRankingCategory(team);
-          const teamMembers = helpers
-            .filter(h => h.teamIds?.includes(team.id))
-            .sort((a, b) =>
-              memberSortMode === 'rank'
-                ? compareHelpersByRank(a, b, teamCategory)
-                : (a.name || '').localeCompare(b.name || '', 'de')
-            );
-          
-          const isCaptain = currentUserHelperId && team.captainHelperIds?.includes(currentUserHelperId);
-          const isTeamMember = currentUserHelperId && teamMembers.some(m => m.id === currentUserHelperId);
-          
-          const hasFooterAccess = canManageMitglieder || isCaptain;
-          const showMatrixButton = hasFooterAccess || isTeamMember; // Mitglieder dürfen Ansicht sehen
-          
-          return (
-            <div key={team.id} className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col h-full">
-              
-              {/* Header: Team Name & Anzahl */}
-              <div className="p-4 border-b border-gray-50 bg-gray-50/50 rounded-t-xl flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                  <Users className="w-5 h-5 text-blue-600" />
-                  <h3 className="text-lg font-bold text-gray-900">{team.name}</h3>
-                </div>
-                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded-full">
-                  {teamMembers.length}
-                </span>
-              </div>
+      {matchTeams.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {matchTeams.map(renderTeamCard)}
+        </div>
+      )}
 
-              {/* Body: Liste der Namen (Kader) */}
-              <div className="p-4 flex-1">
-                <div className="flex justify-between items-end mb-3">
-                  <h4 className="text-[10px] uppercase tracking-wider font-bold text-gray-400">Mitglieder / Kader</h4>
-                  <div className="flex gap-3">
-                    <span className="flex items-center text-[9px] text-gray-400 font-bold"><Star className="w-3 h-3 mr-0.5 text-yellow-500" /> Stamm</span>
-                    <span className="flex items-center text-[9px] text-gray-400 font-bold"><Shield className="w-3 h-3 mr-0.5 text-blue-600" /> Captain</span>
-                  </div>
-                </div>
-
-                {teamMembers.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    {teamMembers.map(m => {
-                      if (!m.id) return null;
-                      const isTeamCaptain = team.captainHelperIds?.includes(m.id) || false;
-                      const isLineup = team.defaultLineupHelperIds?.includes(m.id) || false;
-
-                      return (
-                        <div key={m.id} className="flex items-stretch justify-between bg-gray-50 border border-gray-200 rounded-md transition-colors overflow-hidden group">
-                          {/* Name (Klickbar für Profil-Fokus) */}
-                          <button 
-                            onClick={() => setFocusedHelperId(m.id)}
-                            title={`${m.name} in der Mitgliederliste anzeigen`}
-                            className="flex items-center gap-2 px-2.5 py-1.5 flex-1 text-left hover:bg-blue-50 focus:outline-none transition-colors"
-                          >
-                            <User className="w-3.5 h-3.5 text-gray-400" />
-                            <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700">{m.name}</span>
-                          </button>
-
-                          {/* Action Buttons für Admins */}
-                          {canManageMitglieder ? (
-                            <div className="flex items-center bg-white border-l border-gray-200 divide-x divide-gray-100">
-                              <button
-                                onClick={() => toggleDefaultLineup(team, m.id)}
-                                title="Als Stammspieler (Fundament) festlegen/entfernen"
-                                className={`px-2 py-1.5 transition-colors ${isLineup ? 'bg-yellow-50 text-yellow-500 hover:bg-yellow-100' : 'text-gray-300 hover:text-yellow-500 hover:bg-gray-50'}`}
-                              >
-                                <Star className="w-4 h-4" fill={isLineup ? "currentColor" : "none"} />
-                              </button>
-                              <button
-                                onClick={() => toggleCaptain(team, m.id)}
-                                title="Als Mannschaftsführer (Recht) festlegen/entfernen"
-                                className={`px-2 py-1.5 transition-colors ${isTeamCaptain ? 'bg-blue-50 text-blue-600 hover:bg-blue-100' : 'text-gray-300 hover:text-blue-600 hover:bg-gray-50'}`}
-                              >
-                                <Shield className="w-4 h-4" fill={isTeamCaptain ? "currentColor" : "none"} />
-                              </button>
-                            </div>
-                          ) : (
-                            /* Anzeige der Icons für normale Mitglieder ohne Schreibrecht */
-                            (isLineup || isTeamCaptain) && (
-                              <div className="flex items-center gap-1.5 px-2 bg-white border-l border-gray-200">
-                                {isLineup && <Star className="w-3.5 h-3.5 text-yellow-500" fill="currentColor" />}
-                                {isTeamCaptain && <Shield className="w-3.5 h-3.5 text-blue-600" fill="currentColor" />}
-                              </div>
-                            )
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-gray-400 italic">Noch keine Mitglieder zugewiesen.</p>
-                )}
-              </div>
-              
-              {/* Footer: Admin- & Captain-Aktionen (Mobile Optimized) */}
-              {showMatrixButton && (
-                <div className="p-3 border-t border-gray-100 flex flex-col gap-2 bg-gray-50 rounded-b-xl">
-                  {/* Primärer Button für Captains, Admins & Team-Mitglieder - Volle Breite */}
-                  <button 
-                    onClick={() => handleOpenMatrix(team)}
-                    className={`flex items-center justify-center w-full gap-1.5 px-3 py-2 text-sm font-bold text-white rounded-lg transition shadow-sm ${hasFooterAccess ? 'bg-blue-600 hover:bg-blue-700' : 'bg-indigo-500 hover:bg-indigo-600'}`}
-                    title={hasFooterAccess ? "Saison-Planung (Aufstellung) öffnen" : "Saison-Übersicht ansehen"}
-                  >
-                    <Calendar className="w-4 h-4" />
-                    {hasFooterAccess ? 'Saison planen' : 'Saison-Übersicht'}
-                  </button>
-                  
-                  {/* Sekundäre Buttons für Admins - 50/50 aufgeteilt */}
-                  {canManageMitglieder && (
-                    <div className="flex gap-2 w-full">
-                      <button 
-                        onClick={() => openTeamEditor(team)}
-                        className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-gray-600 bg-white hover:text-blue-600 hover:bg-blue-50 border border-gray-200 rounded-lg transition shadow-sm"
-                        title="Team-Einstellungen"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        Einstellungen
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(team)}
-                        className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-gray-600 bg-white hover:text-red-600 hover:bg-red-50 border border-gray-200 rounded-lg transition shadow-sm"
-                        title="Team löschen"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Löschen
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+      {verteilerGroups.length > 0 && (
+        <div className={matchTeams.length > 0 ? 'pt-4 space-y-4' : 'space-y-4'}>
+          {matchTeams.length > 0 && (
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-gray-200" />
+              <span className="text-[11px] font-extrabold uppercase tracking-widest text-indigo-600 bg-indigo-50 border border-indigo-100 px-3 py-0.5 rounded-full">
+                Gruppen &amp; Verteiler
+              </span>
+              <div className="h-px flex-1 bg-gray-200" />
             </div>
-          );
-        })}
-      </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {verteilerGroups.map(renderTeamCard)}
+          </div>
+        </div>
+      )}
 
       {/* Planungs-Matrix Modal */}
       {planningTeam && (
@@ -284,6 +357,14 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
           team={planningTeam} 
           isReadOnly={!(canManageMitglieder || (currentUserHelperId && planningTeam.captainHelperIds?.includes(currentUserHelperId)))}
           onClose={handleCloseMatrix} 
+        />
+      )}
+
+      {/* Rundenwechsel-Assistent Modal */}
+      {transitionTeam && (
+        <TeamRoundTransitionModal
+          team={transitionTeam}
+          onClose={() => setTransitionTeam(null)}
         />
       )}
     </div>

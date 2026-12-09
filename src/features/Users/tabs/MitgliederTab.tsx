@@ -1,3 +1,5 @@
+// [2026-12-09] [11:47] - SEC-FEATURE: Mannschaftsführer ('captainHelperIds') erhalten in der Mitglieder-Übersicht ebenfalls Spielbetriebs-Sicht auf Jugendspieler ('hasJugendAccess').
+// [2026-12-09] [11:23] - FEATURE: Rang-Spalte und Jugend-Rangfilter nutzen über 'getHelperRank' automatisch die jeweils neueste befüllte Halbserien-Rangliste.
 // [2026-12-01] - UX-MOBILE: Schlanke 1-Zeilen-Suchleiste mit ausklappbarem Filter-/Werkzeugbereich auf Smartphones; Überlauf beim Export-Button und Zeilenumbruch bei "Eltern-Info" behoben.
 // [2026-12-01] - UX-FIX: Bei Deep-Link via focusedHelperId (z. B. aus dem Geburtstags-Widget im Dashboard) wird ein ausgeblendeter Mitgliedsstatus (z. B. PASSIV) automatisch eingeblendet und currentProfile.permissions.viewEhrungen berücksichtigt.
 // [2026-11-25] - UX-IMPROVEMENT: Klick-Zyklen für NAME (Vorname A-Z -> Nachname A-Z -> Rangliste) und GEBURT (01.01.-31.12. -> Ältester zuerst -> Aktuell/Anstehend) auf jeweils 3 direkte Schritte vereinfacht.
@@ -32,7 +34,7 @@ import type { Helper } from '../../../core/types/models';
 import { EditableCell } from '../components/EditableCell';
 import { QuickAddHelperRow } from '../components/QuickAddHelperRow';
 import { RankingOverviewModal } from '../components/RankingOverviewModal';
-import { compareHelpersByRank, parseRankParts } from '../utils/rankingUtils';
+import { compareHelpersByRank, getHelperRank, parseRankParts } from '../utils/rankingUtils';
 
 type SortDirection = 'asc' | 'desc' | 'md-asc' | 'md-desc' | 'ln-asc' | 'ln-desc' | 'cal-asc';
 
@@ -88,7 +90,15 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
   
   const hasSensitiveAccess = canManageMitglieder || !!user?.permissions?.viewEhrungen || !!currentProfile.permissions.viewEhrungen;
 
-  const hasJugendAccess = canManageMitglieder || !!user?.permissions?.viewJugend || !!currentProfile.permissions.viewJugend;
+  const isAnyTeamCaptain = useMemo(() => {
+    const myEmail = user?.email?.toLowerCase();
+    if (!myEmail) return false;
+    const myHelper = helpers.find(h => h.email?.toLowerCase() === myEmail);
+    if (!myHelper) return false;
+    return teams.some(t => t.captainHelperIds?.includes(myHelper.id));
+  }, [user, helpers, teams]);
+
+  const hasJugendAccess = canManageMitglieder || isAnyTeamCaptain || !!user?.permissions?.viewJugend || !!currentProfile.permissions.viewJugend;
 
   useEffect(() => {
     if (focusedHelperId) {
@@ -181,7 +191,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
       if (!hasJugendAccess && h.memberStatus === 'JUGEND' && !isMyOwnRecord) return false;
 
       const matchStatus = statusFilter.has(h.memberStatus || 'AKTIV');
-      const matchesYouthRank = hasJugendAccess && statusFilter.has('JUGEND') && !!parseRankParts(h.rankYouth);
+      const matchesYouthRank = hasJugendAccess && statusFilter.has('JUGEND') && !!parseRankParts(getHelperRank(h, 'YOUTH'));
       if (!matchStatus && !matchesYouthRank && !isMyOwnRecord) return false;
       
       if (!searchTerm.trim()) return true;
@@ -801,25 +811,31 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   </td>
 
                   <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs">
-                    <div
-                      onClick={() => { if (canManageMitglieder) openHelperEditor(h); }}
-                      className={`flex items-center gap-1 ${canManageMitglieder ? 'cursor-pointer' : ''}`}
-                      title={canManageMitglieder ? 'Klicken zum Bearbeiten der Rangnummern' : undefined}
-                    >
-                      {h.rankAdult && (
-                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono font-bold">
-                          {h.rankYouth ? `E ${h.rankAdult}` : h.rankAdult}
-                        </span>
-                      )}
-                      {h.rankYouth && (
-                        <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-mono font-bold">
-                          J {h.rankYouth}
-                        </span>
-                      )}
-                      {!h.rankAdult && !h.rankYouth && (
-                        <span className="text-gray-300">—</span>
-                      )}
-                    </div>
+                    {(() => {
+                      const activeAdultRank = getHelperRank(h, 'ADULT');
+                      const activeYouthRank = getHelperRank(h, 'YOUTH');
+                      return (
+                        <div
+                          onClick={() => { if (canManageMitglieder) openHelperEditor(h); }}
+                          className={`flex items-center gap-1 ${canManageMitglieder ? 'cursor-pointer' : ''}`}
+                          title={canManageMitglieder ? 'Klicken zum Bearbeiten der Rangnummern' : undefined}
+                        >
+                          {activeAdultRank && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono font-bold">
+                              {activeYouthRank ? `E ${activeAdultRank}` : activeAdultRank}
+                            </span>
+                          )}
+                          {activeYouthRank && (
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-mono font-bold">
+                              J {activeYouthRank}
+                            </span>
+                          )}
+                          {!activeAdultRank && !activeYouthRank && (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   
                   <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">

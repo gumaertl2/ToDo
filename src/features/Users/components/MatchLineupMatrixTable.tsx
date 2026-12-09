@@ -1,3 +1,4 @@
+// [2026-12-09] [12:11] - UX-IMPROVEMENT: Klares Status-Badge "Gespielt" für vergangene Begegnungen ergänzt (konsistent mit der Karten-Ansicht).
 // [2026-10-13] - BUGFIX: Ungültigen JSX-Kommentar beim return Statement entfernt (Vite/OXC Build Fehler).
 // [2026-10-13] - BUGFIX: UI-Key (event.uid) von DB-Key (safeEventId) entkoppelt, um Z-Index Überlappungen bei Namensgleichheiten zu verhindern.
 // [2026-10-13] - REFACTOR: sanitizeId durch generateStableEventId (Stable-ID) ersetzt. Alle Handler übergeben nun safeEventId statt event.uid.
@@ -136,13 +137,20 @@ export const MatchLineupMatrixTable: React.FC<MatchLineupMatrixTableProps> = ({
                       <Users className="w-3 h-3" /> {activePlayers.length}
                     </span>
                     
-                    {!isReadOnly && (!isPast || isFocusedRow) ? (
+                    {isPast && !isFocusedRow ? (
+                      <span
+                        className="flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded border bg-slate-200/80 text-slate-600 border-slate-300"
+                        title="Spiel liegt in der Vergangenheit und kann nicht mehr geändert werden"
+                      >
+                        <Lock className="w-3 h-3" /> Gespielt
+                      </span>
+                    ) : !isReadOnly ? (
                       <button 
                         onClick={(e) => { e.stopPropagation(); onToggleLock(safeEventId, !isManuallyLocked); }}
                         className={`flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded border transition-colors ${
                           isManuallyLocked ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100' :
-                          isAutoFrozen ? 'bg-gray-100 text-gray-600 border-gray-300 hover:bg-gray-200' :
-                          'bg-white text-gray-400 border-gray-200 hover:bg-gray-50 hover:text-gray-600'
+                          isAutoFrozen ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' :
+                          'bg-emerald-50/70 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                         }`}
                         title={isAutoFrozen ? `Auto-Freeze aktiv (${leadDays} Tage). Klick für manuelles Siegel.` : 'Kader manuell versiegeln (Sperre)'}
                       >
@@ -150,9 +158,13 @@ export const MatchLineupMatrixTable: React.FC<MatchLineupMatrixTableProps> = ({
                         {isFrozen ? 'Versiegelt' : 'Offen'}
                       </button>
                     ) : (
-                      isFrozen && (
-                        <span className="flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded border bg-gray-100 text-gray-600 border-gray-300">
+                      isFrozen ? (
+                        <span className="flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-300">
                           <Lock className="w-3 h-3" /> Versiegelt
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded border bg-emerald-50/70 text-emerald-700 border-emerald-200">
+                          <Unlock className="w-3 h-3" /> Offen
                         </span>
                       )
                     )}
