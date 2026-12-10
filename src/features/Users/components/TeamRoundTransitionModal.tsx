@@ -1,3 +1,4 @@
+// [2026-12-10] [08:47] - FEATURE & POKA-YOKE: Automatische Unterscheidung zwischen Winter-Rundenwechsel ('_RR': Vorrunde einfrieren + Smart-Merge) und Sommer-Saisonstart ('_VR', z. B. 'Vorrunde 27/28': Warnhinweis + Sicherheitsabfrage, automatisches Löschen aller Vorsaison-'match_lineups' via 'deleteMatchLineupsBulk' und Einrichten der neuen Saison ohne Falsch-Einfrieren).
 // [2026-12-09] [16:41] - BUGFIX: Vorauswahl für neuen Rückrunden-Stammkader ('selectedStammIds') und MF ('selectedCaptainIds') filtert vorab unter 'Mitglieder' aus dem Team entfernte Spieler heraus, während 'oldDefaultIds' für das Einfrieren der Vorrunde vollständig erhalten bleibt.
 // [2026-12-09] [15:52] - REFACTOR: Rundenwechsel-Assistent orientiert sich strikt an der als "Aktuell" aktivierten Vereins-Rangliste ('getClubActivePeriods').
 // [2026-12-09] [12:10] - UX-FIX: Aktive Halbserien-Rangliste im Modal-Header als nicht abgeschnittenes Badge dargestellt.
@@ -5,7 +6,7 @@
 // [2026-12-09] [11:20] - FEATURE: Rundenwechsel-Assistent pro Mannschaft (friert offene Vorrunden-Spiele revisionssicher ein, aktualisiert Stammkader & Captains und führt für bestehende Rückrunden-Spiele einen verlustfreien Smart-Merge unter Erhalt aller DA/WEG-Verfügbarkeiten und Logistik-Daten durch).
 // src/features/Users/components/TeamRoundTransitionModal.tsx
 import React, { useMemo, useState } from 'react';
-import { X, RefreshCw, Lock, Star, Shield, UserPlus, Check, AlertCircle, MessageCircle } from 'lucide-react';
+import { X, RefreshCw, Lock, Star, Shield, UserPlus, Check, AlertCircle, AlertTriangle, Trash2, MessageCircle } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper, MatchLineup, Team } from '../../../core/types/models';
 import { generateStableEventId } from '../hooks/useMatchLineupMatrix';
@@ -15,13 +16,26 @@ import {
   formatPeriodLabel,
   getClubActivePeriods,
   getHelperRank,
-  inferTeamRankingCategory
+  inferTeamRankingCategory,
+  parsePeriodKey
 } from '../utils/rankingUtils';
 
 interface TeamRoundTransitionModalProps {
   team: Team;
   onClose: () => void;
 }
+
+const extractLineupSeasonStartYear = (lineupId: string): number | null => {
+  const m = /_(\d{4})-(\d{4})_/.exec(lineupId);
+  if (!m) return null;
+  const startYear = parseInt(m[1], 10);
+  return Number.isNaN(startYear) ? null : startYear;
+};
+
+const getEventSeasonStartYear = (startTime: number): number => {
+  const d = new Date(startTime);
+  return d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
+};
 
 export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> = ({ team, onClose }) => {
   const {
@@ -34,6 +48,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
     updateTeam,
     updateHelpersBulk,
     saveMatchLineupsBulk,
+    deleteMatchLineupsBulk,
     updateCalendarSubscription
   } = useClubStore();
 
@@ -50,7 +65,11 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
   const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
   const latestRankingPeriod = teamCategory === 'YOUTH' ? activePeriods.youthPeriod : activePeriods.adultPeriod;
 
-  // Neu ins Team aufzunehmende Mitglieder (z. B. Wechsel von H1 nach H2 zur Rückrunde)
+  const parsedPeriod = useMemo(() => parsePeriodKey(latestRankingPeriod), [latestRankingPeriod]);
+  const isNewSeasonStart = parsedPeriod?.half === 'VR';
+  const targetSeasonStartYear = parsedPeriod?.startYear;
+
+  // Neu ins Team aufzunehmende Mitglieder (z. B. Wechsel von H1 nach H2)
   const [addedMemberIds, setAddedMemberIds] = useState<string[]>([]);
   const [addMemberSearch, setAddMemberSearch] = useState('');
   const [isAddPickerOpen, setIsAddPickerOpen] = useState(false);
@@ -159,7 +178,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
     return users.find(u => u.id === linkedSubscription.reminderSenderUserId)?.name || 'Unbekannt';
   }, [linkedSubscription, users]);
 
-  // Vorschau-Berechnung: Welche Vorrunden-Spiele werden eingefroren, welche Rückrunden-Spiele aktualisiert?
+  // Vorschau-Berechnung: Unterscheidet zwischen Winter-Rundenwechsel (VR -> RR) und Sommer-Saisonstart (neue VR)
   const transitionPreview = useMemo(() => {
     const now = Date.now();
     const cached = linkedSubscription?.cachedEvents ?? [];
@@ -174,32 +193,28 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
     let rueckrundeLockedCount = 0;
     let unavailableRespectCount = 0;
 
-    const oldDefaultIds = [...(team.defaultLineupHelperIds ?? [])];
+    const oldSeasonLineupIdsToDelete: string[] = [];
+    let oldCalendarEventsStillInSubCount = 0;
 
-    cached.forEach(ev => {
-      const safeId = generateStableEventId(team.id, ev);
-      const half = detectEventHalfSeries(ev);
-      const isPast = ev.startTime < now;
-      const existing = lineupsById.get(safeId);
-
-      if (half === 'VR' || isPast) {
-        if (existing) {
-          vorrundeAlreadySavedCount++;
-        } else {
-          vorrundeToFreeze.push({
-            id: safeId,
-            schemaVersion: '1.0',
-            teamId: team.id,
-            lineupHelperIds: oldDefaultIds,
-            availabilities: {},
-            isSetByMF: {},
-            betreuerHelperIds: [],
-            fahrerHelperIds: [],
-            updatedAt: now
-          });
+    if (isNewSeasonStart && targetSeasonStartYear) {
+      // SOMMER-SAISONSTART: Alle Vorsaison-Akten (< targetSeasonStartYear) dieses Teams zum Löschen vormerken
+      matchLineups.forEach(m => {
+        if (m.teamId !== team.id) return;
+        const lineupYear = extractLineupSeasonStartYear(m.id);
+        if (lineupYear === null || lineupYear < targetSeasonStartYear) {
+          oldSeasonLineupIdsToDelete.push(m.id);
         }
-      } else {
-        // Zukünftiges Rückrunden-Spiel
+      });
+
+      cached.forEach(ev => {
+        const evSeasonStart = getEventSeasonStartYear(ev.startTime);
+        if (evSeasonStart < targetSeasonStartYear) {
+          oldCalendarEventsStillInSubCount++;
+          return;
+        }
+
+        const safeId = generateStableEventId(team.id, ev);
+        const existing = lineupsById.get(safeId);
         if (!existing) {
           rueckrundeUnsavedDynamicCount++;
         } else if (existing.isLocked && !includeLockedRr) {
@@ -223,8 +238,61 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
             updatedAt: now
           });
         }
-      }
-    });
+      });
+    } else {
+      // WINTER-RUNDENWECHSEL (VR -> RR innerhalb derselben Saison)
+      const oldDefaultIds = [...(team.defaultLineupHelperIds ?? [])];
+
+      cached.forEach(ev => {
+        const safeId = generateStableEventId(team.id, ev);
+        const half = detectEventHalfSeries(ev);
+        const isPast = ev.startTime < now;
+        const existing = lineupsById.get(safeId);
+
+        if (half === 'VR' || isPast) {
+          if (existing) {
+            vorrundeAlreadySavedCount++;
+          } else {
+            vorrundeToFreeze.push({
+              id: safeId,
+              schemaVersion: '1.0',
+              teamId: team.id,
+              lineupHelperIds: oldDefaultIds,
+              availabilities: {},
+              isSetByMF: {},
+              betreuerHelperIds: [],
+              fahrerHelperIds: [],
+              updatedAt: now
+            });
+          }
+        } else {
+          // Zukünftiges Rückrunden-Spiel
+          if (!existing) {
+            rueckrundeUnsavedDynamicCount++;
+          } else if (existing.isLocked && !includeLockedRr) {
+            rueckrundeLockedCount++;
+          } else {
+            const avails = existing.availabilities ?? {};
+            const filteredNewStamm = selectedStammIds.filter(hid => avails[hid] !== 'UNAVAILABLE');
+            if (filteredNewStamm.length < selectedStammIds.length) {
+              unavailableRespectCount++;
+            }
+            rueckrundeToSmartMerge.push({
+              ...existing,
+              id: safeId,
+              schemaVersion: existing.schemaVersion || '1.0',
+              teamId: team.id,
+              lineupHelperIds: filteredNewStamm,
+              availabilities: avails,
+              isSetByMF: existing.isSetByMF ?? {},
+              betreuerHelperIds: existing.betreuerHelperIds ?? [],
+              fahrerHelperIds: existing.fahrerHelperIds ?? [],
+              updatedAt: now
+            });
+          }
+        }
+      });
+    }
 
     return {
       vorrundeToFreeze,
@@ -232,12 +300,36 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
       rueckrundeToSmartMerge,
       rueckrundeUnsavedDynamicCount,
       rueckrundeLockedCount,
-      unavailableRespectCount
+      unavailableRespectCount,
+      oldSeasonLineupIdsToDelete,
+      oldCalendarEventsStillInSubCount
     };
-  }, [linkedSubscription, matchLineups, team.id, team.defaultLineupHelperIds, selectedStammIds, includeLockedRr]);
+  }, [
+    linkedSubscription,
+    matchLineups,
+    team.id,
+    team.defaultLineupHelperIds,
+    selectedStammIds,
+    includeLockedRr,
+    isNewSeasonStart,
+    targetSeasonStartYear
+  ]);
 
   const handleExecuteTransition = async () => {
     if (isSubmitting) return;
+
+    if (isNewSeasonStart) {
+      const oldCount = transitionPreview.oldSeasonLineupIdsToDelete.length;
+      const periodLabel = latestRankingPeriod ? formatPeriodLabel(latestRankingPeriod) : 'Neue Saison';
+      const confirmMsg =
+        `⚠️ ACHTUNG SAISONWECHSEL (${team.name}):\n\n` +
+        `Alle gespeicherten Spielpläne/Aufstellungen, Verfügbarkeiten (DA/WEG) sowie Fahrer- und Betreuer-Einteilungen aus der aktuellen bzw. vergangenen Saison${oldCount > 0 ? ` (${oldCount} Einträge)` : ''} werden für "${team.name}" unwiderruflich gelöscht!\n\n` +
+        `Möchtest du die neue Saison (${periodLabel}) für "${team.name}" jetzt starten?`;
+      if (!window.confirm(confirmMsg)) {
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -260,7 +352,15 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
         }
       }
 
-      // 2. Vorrunden-Snapshots + Rückrunden-Smart-Merges atomar in match_lineups speichern
+      // 2a. Beim Sommer-Saisonstart: Alte Vorsaison-Akten aus match_lineups löschen
+      if (isNewSeasonStart && transitionPreview.oldSeasonLineupIdsToDelete.length > 0) {
+        const delRes = await deleteMatchLineupsBulk(transitionPreview.oldSeasonLineupIdsToDelete);
+        if (!delRes.success) {
+          throw delRes.error || new Error('Fehler beim Bereinigen der alten Saison-Einteilungen.');
+        }
+      }
+
+      // 2b. Vorrunden-Snapshots (nur Winter) + Smart-Merges atomar in match_lineups speichern
       const allLineupWrites: MatchLineup[] = [
         ...transitionPreview.vorrundeToFreeze,
         ...transitionPreview.rueckrundeToSmartMerge
@@ -300,7 +400,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
 
       onClose();
     } catch (err) {
-      console.error('Fehler beim Rundenwechsel:', err);
+      console.error('Fehler beim Runden-/Saisonwechsel:', err);
       setErrorMsg(err instanceof Error ? err.message : 'Unbekannter Fehler beim Speichern.');
     } finally {
       setIsSubmitting(false);
@@ -316,13 +416,17 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
         {/* HEADER */}
         <div className="p-4 sm:p-5 border-b border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isNewSeasonStart ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'
+              }`}
+            >
               <RefreshCw className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                  Rundenwechsel: {team.name}
+                  {isNewSeasonStart ? `Neue Saison starten: ${team.name}` : `Rundenwechsel: ${team.name}`}
                 </h2>
                 {latestRankingPeriod && (
                   <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
@@ -331,7 +435,9 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                 )}
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Vorrunde einfrieren &amp; Rückrunden-Stammkader verlustfrei anwenden
+                {isNewSeasonStart
+                  ? 'Alte Saison-Einteilungen bereinigen & neuen Stammkader einrichten'
+                  : 'Vorrunde einfrieren & Rückrunden-Stammkader verlustfrei anwenden'}
               </p>
             </div>
           </div>
@@ -355,6 +461,25 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
             </div>
           )}
 
+          {/* PROMINENTE SAISONWECHSEL-WARNUNG BEIM START EINER NEUEN SAISON */}
+          {isNewSeasonStart && (
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs leading-relaxed flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold text-red-950">
+                  Achtung Saisonwechsel: Alte Saison-Einteilungen von „{team.name}“ werden gelöscht!
+                </div>
+                <p className="mt-0.5 text-red-800">
+                  Beim Starten der neuen Saison werden alle gespeicherten Aufstellungen, Verfügbarkeiten (DA/WEG), Fahrer- und Betreuer-Einteilungen aus der bisherigen Saison
+                  {transitionPreview.oldSeasonLineupIdsToDelete.length > 0
+                    ? ` (${transitionPreview.oldSeasonLineupIdsToDelete.length} gespeicherte Spieltags-Akten)`
+                    : ''}{' '}
+                  unwiderruflich gelöscht. Alte Ranglisten im Archiv bleiben vollständig erhalten.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* 1. KADER, STAMMSPIELER & CAPTAIN */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -363,7 +488,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                   1. Neuer Stammkader &amp; Mannschaftsführer
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Wähle die neuen Stammspieler (<Star className="w-3 h-3 inline text-yellow-500 -mt-0.5" fill="currentColor" />) und den Captain (<Shield className="w-3 h-3 inline text-blue-600 -mt-0.5" fill="currentColor" />) für die kommenden Spiele.
+                  Wähle die neuen Stammspieler (<Star className="w-3 h-3 inline text-yellow-500 -mt-0.5" fill="currentColor" />) und den Captain (<Shield className="w-3 h-3 inline text-blue-600 -mt-0.5" fill="currentColor" />) für die {isNewSeasonStart ? 'neue Saison' : 'kommenden Spiele'}.
                 </p>
               </div>
 
@@ -485,7 +610,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                               ? 'bg-yellow-50 text-yellow-700 border-yellow-300 shadow-2xs'
                               : 'bg-white text-gray-400 border-gray-200 hover:text-yellow-600 hover:border-yellow-200'
                           }`}
-                          title="Als Stammspieler für die Rückrunde setzen/entfernen"
+                          title="Als Stammspieler setzen/entfernen"
                         >
                           <Star className="w-3.5 h-3.5" fill={isStamm ? 'currentColor' : 'none'} />
                           <span className="hidden sm:inline">Stamm</span>
@@ -553,6 +678,55 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
               <p className="text-gray-600">
                 Kein Spielplan-Abo mit {team.name} verknüpft – es werden nur Stammspieler ({selectedStammIds.length}) und Mannschaftsführer aktualisiert.
               </p>
+            ) : isNewSeasonStart ? (
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2">
+                  <Trash2 className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Alte Saison-Einteilungen löschen:</strong>{' '}
+                    {transitionPreview.oldSeasonLineupIdsToDelete.length > 0 ? (
+                      <>
+                        <strong>{transitionPreview.oldSeasonLineupIdsToDelete.length}</strong> gespeicherte Spieltags-Akten (Vorrunde &amp; Rückrunde der Vorsaison) von {team.name} werden endgültig aus der Datenbank entfernt.
+                      </>
+                    ) : (
+                      <>Keine alten Spieltags-Akten aus der Vorsaison mehr vorhanden.</>
+                    )}
+                  </span>
+                </li>
+
+                <li className="flex items-start gap-2">
+                  <RefreshCw className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Neue Saison auf neuen Stamm ({selectedStammIds.length} Spieler):</strong>{' '}
+                    {transitionPreview.rueckrundeToSmartMerge.length > 0 && (
+                      <>
+                        <strong>{transitionPreview.rueckrundeToSmartMerge.length}</strong> bereits angelegte Spiele der neuen Saison werden per Smart-Merge aktualisiert (vorab eingetragene DA/WEG-Meldungen &amp; Fahrdienste bleiben erhalten).{' '}
+                      </>
+                    )}
+                    {transitionPreview.rueckrundeUnsavedDynamicCount > 0 && (
+                      <>
+                        <strong>{transitionPreview.rueckrundeUnsavedDynamicCount}</strong> neue Saison-Spiele im Kalender-Abo übernehmen automatisch den neuen Stammkader.
+                      </>
+                    )}
+                    {transitionPreview.rueckrundeToSmartMerge.length === 0 &&
+                      transitionPreview.rueckrundeUnsavedDynamicCount === 0 && (
+                        <>
+                          Sobald du im bestehenden Kalender-Abo „{linkedSubscription.name}“ die neuen Spieltermine der Saison einspielst, greift dort automatisch der neue Stammkader.
+                        </>
+                      )}
+                  </span>
+                </li>
+
+                {transitionPreview.oldCalendarEventsStillInSubCount > 0 && (
+                  <li className="flex items-start gap-2 text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      Hinweis: Im Kalender-Abo „{linkedSubscription.name}“ liegen aktuell noch{' '}
+                      <strong>{transitionPreview.oldCalendarEventsStillInSubCount}</strong> Termine aus der Vorsaison. Aktualisiere im Anschluss noch den ICS-Link im bestehenden Abo (und die nuScore-PINs unter Team-PINs).
+                    </span>
+                  </li>
+                )}
+              </ul>
             ) : (
               <ul className="space-y-2">
                 <li className="flex items-start gap-2">
@@ -637,10 +811,18 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
             type="button"
             disabled={isSubmitting}
             onClick={handleExecuteTransition}
-            className="px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50"
+            className={`px-4 py-2 text-sm font-bold text-white rounded-lg shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50 ${
+              isNewSeasonStart ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'
+            }`}
           >
             <Check className="w-4 h-4" />
-            <span>{isSubmitting ? 'Wird umgestellt...' : 'Rundenwechsel jetzt anwenden'}</span>
+            <span>
+              {isSubmitting
+                ? 'Wird gespeichert...'
+                : isNewSeasonStart
+                  ? 'Neue Saison jetzt starten'
+                  : 'Rundenwechsel jetzt anwenden'}
+            </span>
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+// [2026-12-10] [08:48] - DOCS-SYNC: Anleitung für den kompletten Sommer-Saisonwechsel (z. B. 26/27 -> 27/28 inkl. automatischer Vorsaison-Bereinigung mit Warnhinweis unter Beibehaltung aller Team-/Abo-/nuScore-Namen) in Teil 8 ergänzt.
 // [2026-12-09] [16:42] - DOCS-SYNC: Ausführliche 4-Schritte-Anleitung für den Rundenwechsel (Vorrunde -> Rückrunde) in Teil 8 (System-Administration) sowie neue Position des 'Rangliste'-Buttons im Haupt-Header dokumentiert.
 // [2026-12-09] [15:54] - DOCS-SYNC: Vereinfachung auf eine zentral aktivierte Vereins-Rangliste für alle Sortierungen + Historien-Archiv im Ranglisten-Modal im Handbuch nachgezogen (Runden-Filter in Teil 3 entfernt).
 // [2026-12-09] [13:13] - DOCS-SYNC: Unterscheidung zwischen Wettkampf-Mannschaften und reinen Verteiler-Gruppen ("Gruppe / Verteiler" in Teams & Gruppen) im Handbuch ergänzt.
@@ -471,6 +472,18 @@ export const HelpView: React.FC = () => {
                 <li><strong>Rundenwechsel pro Mannschaft durchführen (Teams &amp; Gruppen → Rundenwechsel):</strong> Nicht direkt die kleinen ⭐-Sterne auf der Team-Kachel umklicken, sondern den gelben Button <strong>Rundenwechsel</strong> öffnen. Dort neue <strong>⭐ Stammspieler</strong> und ggf. neuen <strong>🛡️ MF</strong> wählen und speichern. Alle Vorrunden-Spiele (auch noch ausstehende) werden fest mit dem alten Stamm eingefroren; alle Rückrunden-Spiele werden unter Erhalt aller <em>DA/WEG</em>-Meldungen, Fahrer, Betreuer und Abfahrtszeiten per Smart-Merge umgestellt.</li>
                 <li><strong>Optional bei Vorab-Planung – Alte Rangliste vorübergehend wieder aktivieren:</strong> Wurde schon vor Ende der Vorrunde vorgeplant und soll bis zum letzten Vorrundenspiel noch nach der alten Vorrunden-Liste sortiert werden, unter <em>Rangliste → Ansehen</em> die Vorrunde auswählen und auf <em>„Als aktuelle Rangliste aktivieren“</em> klicken (nach dem letzten Vorrundenspiel wieder auf Rückrunde zurückschalten und ggf. den MF anpassen).</li>
               </ol>
+
+              <div className="mt-4 pt-4 border-t border-amber-200/80">
+                <h5 className="font-bold text-amber-950 text-sm mb-1.5">Kompletter Saisonwechsel im Sommer (z. B. 26/27 → 27/28)</h5>
+                <p className="text-xs text-amber-900 mb-2">
+                  Mannschaften (<em>H1</em>, <em>H2</em>…), Kalender-Abos und nuScore-Einträge behalten dauerhaft ihre Namen und müssen nicht neu angelegt werden:
+                </p>
+                <ol className="list-decimal pl-5 text-sm text-amber-950 space-y-1.5">
+                  <li><strong>Kalender-Abos &amp; nuScore überschreiben:</strong> Im bestehenden Kalender-Abo (z. B. <em>H1</em>) den neuen ICS-Link der kommenden Saison speichern (ersetzt die alten Spieltermine) und unter <em>Team-PINs</em> die neuen nuScore-Codes einfügen.</li>
+                  <li><strong>Neue Vorrunden-Rangliste einspielen:</strong> Unter <em>Rangliste → Importieren</em> die neue Spielzeit (z. B. <em>Vorrunde 27/28</em>) importieren und aktivieren (alte Ranglisten bleiben im Archiv erhalten).</li>
+                  <li><strong>Kader prüfen &amp; „Neue Saison starten“ ausführen:</strong> Unter <em>Mitglieder</em> per Team-Filter die Mannschaftszugehörigkeiten anpassen und unter <em>Teams &amp; Gruppen</em> pro Team auf <strong>Neue Saison starten (Vorrunde …)</strong> klicken. Nach Bestätigung der Sicherheitswarnung löscht das System alle nicht mehr benötigten Aufstellungen, Verfügbarkeiten und Fahrdienste der abgelaufenen Saison aus der Datenbank und setzt den neuen Stammkader &amp; MF.</li>
+                </ol>
+              </div>
             </div>
 
             <div className="bg-blue-50 border border-blue-100 p-5 rounded-lg mb-6">

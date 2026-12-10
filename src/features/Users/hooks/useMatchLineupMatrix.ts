@@ -1,3 +1,4 @@
+// [2026-12-10] [08:46] - BUGFIX: Externe Ersatzspieler ('usedExternalJokerIds') werden nur noch aus den 'match_lineups' der aktuell im Kalender-Abo vorhandenen Saisonspiele ermittelt (verhindert Geister-Joker aus Vorsaisons).
 // [2026-12-09] [15:53] - REFACTOR: Überflüssigen Runden-Filter ('Gesamt | Vorrunde | Rückrunde') entfernt; Saisonplanung zeigt immer alle Saisonspiele und sortiert einheitlich nach der vereinsweit aktiven Rangliste ('getClubActivePeriods').
 // [2026-12-09] [11:51] - UX-IMPROVEMENT: Runden-Filter ('Gesamt | Vorrunde | Rückrunde') wird erst eingeblendet, sobald mindestens zwei Halbserien-Ranglisten für die Team-Kategorie eingespielt sind; standardmäßig bleiben alle Saisonspiele sichtbar.
 // [2026-12-09] [11:24] - FEATURE: Runden-Filter ('ALL' | 'VR' | 'RR', localStorage-persistiert) für Spieleliste & Einsatz-Bilanz sowie halbseriengenaue Ranglisten-Sortierung integriert.
@@ -84,13 +85,16 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
   const displayMembers = useMemo(() => {
     const defaultIds = new Set(team.defaultLineupHelperIds || []);
     const teamMemberIds = new Set(helpers.filter(h => h.teamIds?.includes(team.id)).map(h => h.id));
+    const currentSeasonEventIds = new Set(allSortedEvents.map(ev => generateStableEventId(team.id, ev)));
     
     const usedExternalJokerIds = new Set<string>();
-    matchLineups.filter(m => m.teamId === team.id).forEach(lineup => {
-      lineup.lineupHelperIds.forEach(id => {
-        if (!teamMemberIds.has(id)) usedExternalJokerIds.add(id);
+    matchLineups
+      .filter(m => m.teamId === team.id && currentSeasonEventIds.has(m.id))
+      .forEach(lineup => {
+        lineup.lineupHelperIds.forEach(id => {
+          if (!teamMemberIds.has(id)) usedExternalJokerIds.add(id);
+        });
       });
-    });
     tempJokers.forEach(id => {
       if (!teamMemberIds.has(id)) usedExternalJokerIds.add(id);
     });
@@ -117,7 +121,7 @@ export const useMatchLineupMatrix = (team: Team, focusedEventId?: string, isRead
     }
 
     return combined;
-  }, [helpers, team, matchLineups, tempJokers, myHelperId, activePeriods]);
+  }, [helpers, team, matchLineups, tempJokers, myHelperId, activePeriods, allSortedEvents]);
 
   const availableJokers = useMemo(() => {
     const currentDisplayIds = new Set(displayMembers.map(item => item.helper.id));

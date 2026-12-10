@@ -1,3 +1,4 @@
+// [2026-12-10] [08:46] - FEATURE: 'deleteMatchLineupsBulk' (inkl. Optimistic Store-Update und 400er Batch-Chunking) zum gezielten Bereinigen alter Vorsaison-Akten beim Sommer-Saisonwechsel ergänzt.
 // [2026-12-09] [11:12] - FEATURE: 'saveMatchLineupsBulk' (inkl. Optimistic Store-Update, Sanitization und 400er Batch-Chunking) für das revisionssichere Einfrieren der Vorrunde und Smart-Merge der Rückrunde beim Rundenwechsel ergänzt.
 // [2026-10-17] - OPTIMIZATION: Firebase onSnapshot Listener-Zerstörung in fetchMatchLineups verhindert (Early Return), um Free-Tier Lese-Quoten zu sparen.
 // [2026-09-30] - FEATURE: Store unterstützt nun 'availabilities' und 'isLocked' (Base & Override V2).
@@ -20,6 +21,7 @@ export interface MatchLineupSlice {
   saveMatchLineup: (lineup: MatchLineup) => Promise<Result<void>>;
   saveMatchLineupsBulk: (lineups: MatchLineup[]) => Promise<Result<void>>;
   deleteMatchLineup: (id: string) => Promise<Result<void>>;
+  deleteMatchLineupsBulk: (ids: string[]) => Promise<Result<void>>;
 }
 
 export const createMatchLineupSlice: StateCreator<MatchLineupSlice, [], [], MatchLineupSlice> = (set, get) => ({
@@ -104,6 +106,30 @@ export const createMatchLineupSlice: StateCreator<MatchLineupSlice, [], [], Matc
         matchLineups: state.matchLineups.filter(m => m.id !== id)
       }));
       await deleteDoc(doc(db, 'match_lineups', id));
+      return { success: true, data: undefined };
+    } catch (e) {
+      return { success: false, error: e as Error };
+    }
+  },
+
+  deleteMatchLineupsBulk: async (ids) => {
+    if (ids.length === 0) return { success: true, data: undefined };
+    const idSet = new Set(ids);
+
+    set((state) => ({
+      matchLineups: state.matchLineups.filter(m => !idSet.has(m.id))
+    }));
+
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+        const chunk = ids.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach(id => {
+          batch.delete(doc(db, 'match_lineups', id));
+        });
+        await batch.commit();
+      }
       return { success: true, data: undefined };
     } catch (e) {
       return { success: false, error: e as Error };

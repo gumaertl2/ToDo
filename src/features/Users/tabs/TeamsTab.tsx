@@ -1,3 +1,4 @@
+// [2026-12-10] [08:46] - FEATURE: Kachel-Button unterscheidet automatisch zwischen Winter-Rundenwechsel ('Rückrunde') und Sommer-Saisonstart ('Neue Saison starten' bei neuer 'Vorrunde').
 // [2026-12-09] [15:52] - REFACTOR & BUGFIX: Kader-Sortierung und Rundenwechsel-Trigger prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass vorab im Archiv vorbereitete Ranglisten keinen Rundenwechsel triggern und abgemeldete Spieler ohne Alt-Rang ans Ende sortiert werden.
 // [2026-12-09] [13:12] - UX-FEATURE: Reine Verteiler-Gruppen ('isGroupOnly', z. B. "Abteilungsleitung") optisch von Spielbetriebs-Mannschaften getrennt unter "Gruppen & Verteiler" eingeordnet sowie 'Saison planen', 'Stamm' und 'Captain' auf Gruppen-Kacheln ausgeblendet.
 // [2026-12-09] [11:50] - UX & SEC: Rundenwechsel-Button erscheint nur bei tatsächlich neu eingespielter Halbserien-Rangliste, verschwindet nach Durchführung pro Team sofort wieder und ist für Admins/Vorstand sowie den jeweiligen Mannschaftsführer sichtbar.
@@ -27,7 +28,8 @@ import {
   comparePeriodKeys,
   formatPeriodLabel,
   getClubActivePeriods,
-  inferTeamRankingCategory
+  inferTeamRankingCategory,
+  parsePeriodKey
 } from '../utils/rankingUtils';
 
 interface TeamsTabProps {
@@ -253,18 +255,27 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
               </button>
             )}
 
-            {/* Einmaliger Rundenwechsel-Hinweis für Admins/Vorstand & den jeweiligen MF */}
-            {hasPendingRoundTransition && activeCategoryPeriod && (
-              <button
-                type="button"
-                onClick={() => setTransitionTeam(team)}
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition shadow-2xs"
-                title="Vorrunde einfrieren & neuen Stammkader verlustfrei anwenden"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
-                Rundenwechsel ({formatPeriodLabel(activeCategoryPeriod)})
-              </button>
-            )}
+            {/* Einmaliger Runden-/Saisonwechsel-Hinweis für Admins/Vorstand & den jeweiligen MF */}
+            {hasPendingRoundTransition && activeCategoryPeriod && (() => {
+              const isNewSeason = parsePeriodKey(activeCategoryPeriod)?.half === 'VR';
+              return (
+                <button
+                  type="button"
+                  onClick={() => setTransitionTeam(team)}
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition shadow-2xs"
+                  title={
+                    isNewSeason
+                      ? 'Vorsaison-Einteilungen bereinigen & neuen Stammkader für die neue Saison einrichten'
+                      : 'Vorrunde einfrieren & neuen Stammkader verlustfrei anwenden'
+                  }
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
+                  {isNewSeason
+                    ? `Neue Saison starten (${formatPeriodLabel(activeCategoryPeriod)})`
+                    : `Rundenwechsel (${formatPeriodLabel(activeCategoryPeriod)})`}
+                </button>
+              );
+            })()}
 
             {/* Sekundäre Buttons für Admins - 50/50 aufgeteilt */}
             {canManageMitglieder && (

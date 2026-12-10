@@ -1,3 +1,4 @@
+// [2026-12-10] [08:48] - UX-IMPROVEMENT: Aufklappbare Admin-Anleitung um den Ablauf für den kompletten Sommer-Saisonwechsel (z. B. 26/27 -> 27/28 unter Erhalt der Team-/Kalender-/nuScore-Namen) ergänzt.
 // [2026-12-09] [16:42] - UX-FEATURE: Aufklappbaren Admin-Spickzettel ("📖 Anleitung: Rundenwechsel in 4 Schritten") direkt im Ranglisten-Modal ergänzt.
 // [2026-12-09] [15:50] - FEATURE & UX-SIMPLIFICATION: Steuerung der vereinsweit aktiven Rangliste ("✓ Aktuell" + Admin-Button "Als aktuelle Rangliste aktivieren" im Ansehen-Tab sowie Checkbox "Direkt als aktuelle Rangliste aktivieren" beim Import) inkl. sauberer Bereinigung abgemeldeter Spieler via 'buildRankingBatchUpdates'.
 // [2026-12-09] [11:48] - UX-IMPROVEMENT: Im Ansehen-Tab werden keine leeren Zukunfts-Halbserien mehr angeboten (statisches Badge solange nur 1 Halbserie befüllt ist); neue/leere Ziel-Halbserien inkl. 1-Klick-Übernahme aus der Vorrunde liegen gebündelt im Admin-Import-Tab.
@@ -537,7 +538,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>Anleitung: Rundenwechsel (Vorrunde → Rückrunde) in 4 Schritten</span>
+                  <span>Anleitung: Rundenwechsel (Winter) &amp; Neue Saison (Sommer)</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 shrink-0">
                   {isGuideOpen ? 'Einklappen' : 'Anzeigen'}
@@ -572,6 +573,20 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                       Falls die Rückrunde schon vor Ende der Vorrunde geplant wurde und bis zum letzten Vorrundenspiel noch nach der alten Vorrunden-Rangliste sortiert werden soll (oder der MF erst später wechselt): Hier unter <strong>Ansehen</strong> die <em>Vorrunde</em> auswählen und auf <strong>„Als aktuelle Rangliste aktivieren“</strong> klicken. Nach dem letzten Vorrundenspiel einfach wieder auf die <em>Rückrunde</em> zurückschalten (und ggf. über 🛡️ auf der Team-Kachel oder unter <em>Team → Einstellungen → Rundenwechsel öffnen</em> den MF anpassen).
                     </li>
                   </ol>
+
+                  <div className="mt-3 pt-2.5 border-t border-amber-200/80 space-y-1.5">
+                    <div className="font-bold text-gray-900">
+                      Kompletter Saisonwechsel im Sommer (z. B. 26/27 → 27/28 – alle Team-Namen behalten):
+                    </div>
+                    <p className="text-[11px] text-gray-700">
+                      Teams (<em>H1</em>, <em>H2</em>…), Kalender-Abos und nuScore-Einträge werden <strong>nicht</strong> neu angelegt, sondern behalten ihre Namen:
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1 text-[11px] text-gray-700">
+                      <li><strong>Kalender-Abos &amp; nuScore aktualisieren:</strong> Unter <em>Vereinskalender → Abos verwalten</em> beim bestehenden Abo <em>H1</em> per Stift ✏️ den neuen ICS-Link der neuen Saison hinterlegen (ersetzt die alten Spieltermine) und unter <em>Team-PINs</em> die neuen nuScore-Codes eintragen.</li>
+                      <li><strong>Neue Vorrunden-Rangliste einspielen:</strong> Oben unter <em>Importieren</em> z. B. <em>Vorrunde 27/28</em> einfügen &amp; aktivieren (alte Ranglisten bleiben im Archiv erhalten).</li>
+                      <li><strong>Team-Zugehörigkeiten &amp; „Neue Saison starten“:</strong> Unter <em>Mitglieder</em> per Team-Filter die Kader prüfen und anschließend unter <em>Teams &amp; Gruppen</em> pro Mannschaft auf <strong>„Neue Saison starten (Vorrunde …)“</strong> klicken – nach einer Sicherheitswarnung löscht die App automatisch alle alten Aufstellungen/Fahrdienste der Vorsaison aus der Datenbank und richtet den neuen Stammkader &amp; MF ein.</li>
+                    </ol>
+                  </div>
                 </div>
               )}
             </div>
