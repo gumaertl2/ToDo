@@ -1,3 +1,5 @@
+// [2026-12-10] [16:14] - UX-FEATURE: Direktes Entfernen von Teammitgliedern ('×' mit Durchstreich-Vorschau & '↺ Behalten'-Undo) im Runden-/Saisonwechsel-Assistenten ergänzt, sodass Zugänge, Abgänge, Stammkader und MF ohne Umweg über den Mitglieder-Tab in einem Schritt gepflegt werden können.
+// [2026-12-10] [16:07] - UX-FIX: Links abgeschnittenes Auswahl-Popover bei '+ Mitglied ins Team' behoben (Button rechtsbündig mit 'shrink-0' neben dem 'min-w-0 flex-1'-Kopftext verankert + 'max-w-[calc(100vw-2.5rem)]' am Dropdown).
 // [2026-12-10] [08:47] - FEATURE & POKA-YOKE: Automatische Unterscheidung zwischen Winter-Rundenwechsel ('_RR': Vorrunde einfrieren + Smart-Merge) und Sommer-Saisonstart ('_VR', z. B. 'Vorrunde 27/28': Warnhinweis + Sicherheitsabfrage, automatisches Löschen aller Vorsaison-'match_lineups' via 'deleteMatchLineupsBulk' und Einrichten der neuen Saison ohne Falsch-Einfrieren).
 // [2026-12-09] [16:41] - BUGFIX: Vorauswahl für neuen Rückrunden-Stammkader ('selectedStammIds') und MF ('selectedCaptainIds') filtert vorab unter 'Mitglieder' aus dem Team entfernte Spieler heraus, während 'oldDefaultIds' für das Einfrieren der Vorrunde vollständig erhalten bleibt.
 // [2026-12-09] [15:52] - REFACTOR: Rundenwechsel-Assistent orientiert sich strikt an der als "Aktuell" aktivierten Vereins-Rangliste ('getClubActivePeriods').
@@ -6,7 +8,7 @@
 // [2026-12-09] [11:20] - FEATURE: Rundenwechsel-Assistent pro Mannschaft (friert offene Vorrunden-Spiele revisionssicher ein, aktualisiert Stammkader & Captains und führt für bestehende Rückrunden-Spiele einen verlustfreien Smart-Merge unter Erhalt aller DA/WEG-Verfügbarkeiten und Logistik-Daten durch).
 // src/features/Users/components/TeamRoundTransitionModal.tsx
 import React, { useMemo, useState } from 'react';
-import { X, RefreshCw, Lock, Star, Shield, UserPlus, Check, AlertCircle, AlertTriangle, Trash2, MessageCircle } from 'lucide-react';
+import { X, RefreshCw, Lock, Star, Shield, UserPlus, UserMinus, RotateCcw, Check, AlertCircle, AlertTriangle, Trash2, MessageCircle } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper, MatchLineup, Team } from '../../../core/types/models';
 import { generateStableEventId } from '../hooks/useMatchLineupMatrix';
@@ -69,8 +71,9 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
   const isNewSeasonStart = parsedPeriod?.half === 'VR';
   const targetSeasonStartYear = parsedPeriod?.startYear;
 
-  // Neu ins Team aufzunehmende Mitglieder (z. B. Wechsel von H1 nach H2)
+  // Neu ins Team aufzunehmende bzw. aus dem Team zu entfernende Mitglieder (z. B. Wechsel von H1 nach H2)
   const [addedMemberIds, setAddedMemberIds] = useState<string[]>([]);
+  const [removedMemberIds, setRemovedMemberIds] = useState<string[]>([]);
   const [addMemberSearch, setAddMemberSearch] = useState('');
   const [isAddPickerOpen, setIsAddPickerOpen] = useState(false);
 
@@ -167,10 +170,28 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
   };
 
   const handleAddMemberToTeam = (helper: Helper) => {
+    setRemovedMemberIds(prev => prev.filter(id => id !== helper.id));
     setAddedMemberIds(prev => (prev.includes(helper.id) ? prev : [...prev, helper.id]));
     setSelectedStammIds(prev => (prev.includes(helper.id) ? prev : [...prev, helper.id]));
     setIsAddPickerOpen(false);
     setAddMemberSearch('');
+  };
+
+  const handleRemoveMemberFromTeam = (helperId: string) => {
+    if (addedMemberIds.includes(helperId)) {
+      setAddedMemberIds(prev => prev.filter(id => id !== helperId));
+      setSelectedStammIds(prev => prev.filter(id => id !== helperId));
+      setSelectedCaptainIds(prev => prev.filter(id => id !== helperId));
+      return;
+    }
+
+    setRemovedMemberIds(prev => (prev.includes(helperId) ? prev : [...prev, helperId]));
+    setSelectedStammIds(prev => prev.filter(id => id !== helperId));
+    setSelectedCaptainIds(prev => prev.filter(id => id !== helperId));
+  };
+
+  const handleRestoreRemovedMember = (helperId: string) => {
+    setRemovedMemberIds(prev => prev.filter(id => id !== helperId));
   };
 
   const currentReminderSenderName = useMemo(() => {
@@ -334,16 +355,35 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
     setErrorMsg(null);
 
     try {
-      // 1. Falls neue Mitglieder ins Team aufgenommen wurden, deren teamIds erweitern
-      if (addedMemberIds.length > 0) {
-        const helpersToUpdate: Helper[] = addedMemberIds
-          .map(hid => helpers.find(h => h.id === hid))
-          .filter((h): h is Helper => !!h)
-          .map(h => ({
+      // 1. Falls Mitglieder ins Team aufgenommen oder aus dem Team entfernt wurden, deren teamIds atomar speichern
+      const addedSetForSave = new Set(addedMemberIds);
+      const removedSetForSave = new Set(removedMemberIds);
+      if (addedSetForSave.size > 0 || removedSetForSave.size > 0) {
+        const nowTs = Date.now();
+        const helpersToUpdate: Helper[] = [];
+
+        addedSetForSave.forEach(hid => {
+          if (removedSetForSave.has(hid)) return;
+          const h = helpers.find(item => item.id === hid);
+          if (!h) return;
+          helpersToUpdate.push({
             ...h,
             teamIds: Array.from(new Set([...(h.teamIds ?? []), team.id])),
-            lastActivityAt: Date.now()
-          }));
+            lastActivityAt: nowTs
+          });
+        });
+
+        removedSetForSave.forEach(hid => {
+          const h = helpers.find(item => item.id === hid);
+          if (!h || !(h.teamIds ?? []).includes(team.id)) return;
+          const nextTeamIds = (h.teamIds ?? []).filter(tid => tid !== team.id);
+          helpersToUpdate.push({
+            ...h,
+            teamIds: nextTeamIds,
+            lastActivityAt: nowTs
+          });
+        });
+
         if (helpersToUpdate.length > 0) {
           const hRes = await updateHelpersBulk(helpersToUpdate);
           if (!hRes.success) {
@@ -373,17 +413,23 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
       }
 
       // 3. Team-Stammkader & Mannschaftsführer speichern (leere Arrays explizit als [])
-      const sortedStamm = [...selectedStammIds].sort((a, b) => {
-        const ha = helpers.find(h => h.id === a);
-        const hb = helpers.find(h => h.id === b);
-        if (!ha || !hb) return 0;
-        return compareHelpersByRank(ha, hb, teamCategory, activePeriods);
-      });
+      const sortedStamm = selectedStammIds
+        .filter(id => !removedSetForSave.has(id))
+        .sort((a, b) => {
+          const ha = helpers.find(h => h.id === a);
+          const hb = helpers.find(h => h.id === b);
+          if (!ha || !hb) return 0;
+          return compareHelpersByRank(ha, hb, teamCategory, activePeriods);
+        });
+
+      const nextCaptainIds = canManageCaptainsAndSub
+        ? selectedCaptainIds.filter(id => !removedSetForSave.has(id))
+        : (team.captainHelperIds ?? []).filter(id => !removedSetForSave.has(id));
 
       const tRes = await updateTeam({
         ...team,
         defaultLineupHelperIds: sortedStamm,
-        captainHelperIds: canManageCaptainsAndSub ? [...selectedCaptainIds] : [...(team.captainHelperIds ?? [])],
+        captainHelperIds: nextCaptainIds,
         appliedRankingPeriod: latestRankingPeriod || team.appliedRankingPeriod
       });
       if (!tRes.success) {
@@ -482,8 +528,8 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
 
           {/* 1. KADER, STAMMSPIELER & CAPTAIN */}
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-bold text-gray-900">
                   1. Neuer Stammkader &amp; Mannschaftsführer
                 </h3>
@@ -492,11 +538,11 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                 </p>
               </div>
 
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddPickerOpen(prev => !prev)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors whitespace-nowrap"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>+ Mitglied ins Team</span>
@@ -505,7 +551,7 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                 {isAddPickerOpen && (
                   <>
                     <div className="fixed inset-0 z-30" onClick={() => setIsAddPickerOpen(false)} />
-                    <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden">
+                    <div className="absolute right-0 top-full mt-1.5 w-72 max-w-[calc(100vw-2.5rem)] bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden">
                       <div className="p-2 border-b border-gray-100 bg-gray-50">
                         <input
                           autoFocus
@@ -556,26 +602,34 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                 </div>
               ) : (
                 candidateMembers.map(m => {
-                  const isStamm = selectedStammIds.includes(m.id);
+                  const isMarkedForRemoval = removedMemberIds.includes(m.id);
+                  const isStamm = !isMarkedForRemoval && selectedStammIds.includes(m.id);
                   const isWasOldStamm = (team.defaultLineupHelperIds ?? []).includes(m.id);
-                  const isCap = selectedCaptainIds.includes(m.id);
+                  const isCap = !isMarkedForRemoval && selectedCaptainIds.includes(m.id);
                   const isNewlyAdded = addedMemberIds.includes(m.id);
                   const rank = getHelperRank(m, teamCategory, latestRankingPeriod);
+                  const canRemoveThisMember = canManageCaptainsAndSub || !isCap;
 
                   return (
                     <div
                       key={m.id}
                       className={`px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
-                        isStamm ? 'bg-amber-50/35' : 'bg-white hover:bg-gray-50'
+                        isMarkedForRemoval
+                          ? 'bg-gray-50 opacity-65'
+                          : isStamm
+                            ? 'bg-amber-50/35'
+                            : 'bg-white hover:bg-gray-50'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         {rank ? (
                           <span
                             className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border shrink-0 ${
-                              teamCategory === 'YOUTH'
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                              isMarkedForRemoval
+                                ? 'bg-gray-100 text-gray-400 border-gray-200'
+                                : teamCategory === 'YOUTH'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
                             }`}
                           >
                             {rank}
@@ -583,62 +637,105 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
                         ) : (
                           <span className="w-8 text-center text-[10px] text-gray-300 font-mono shrink-0">—</span>
                         )}
-                        <span className="text-sm font-semibold text-gray-800 truncate">{m.name}</span>
-                        {isNewlyAdded && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
-                            Neu im Team
+                        <span
+                          className={`text-sm font-semibold truncate ${
+                            isMarkedForRemoval ? 'line-through text-gray-400' : 'text-gray-800'
+                          }`}
+                        >
+                          {m.name}
+                        </span>
+                        {isMarkedForRemoval ? (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 shrink-0">
+                            wird aus Team entfernt
                           </span>
-                        )}
-                        {!isNewlyAdded && isStamm && !isWasOldStamm && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                            + Stamm
-                          </span>
-                        )}
-                        {!isStamm && isWasOldStamm && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0">
-                            vorher Stamm → Ersatz
-                          </span>
+                        ) : (
+                          <>
+                            {isNewlyAdded && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                                Neu im Team
+                              </span>
+                            )}
+                            {!isNewlyAdded && isStamm && !isWasOldStamm && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                + Stamm
+                              </span>
+                            )}
+                            {!isStamm && isWasOldStamm && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0">
+                                vorher Stamm → Ersatz
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStamm(m.id)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
-                            isStamm
-                              ? 'bg-yellow-50 text-yellow-700 border-yellow-300 shadow-2xs'
-                              : 'bg-white text-gray-400 border-gray-200 hover:text-yellow-600 hover:border-yellow-200'
-                          }`}
-                          title="Als Stammspieler setzen/entfernen"
-                        >
-                          <Star className="w-3.5 h-3.5" fill={isStamm ? 'currentColor' : 'none'} />
-                          <span className="hidden sm:inline">Stamm</span>
-                        </button>
-
-                        {canManageCaptainsAndSub ? (
+                        {isMarkedForRemoval ? (
                           <button
                             type="button"
-                            onClick={() => handleToggleCaptain(m.id)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
-                              isCap
-                                ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-2xs'
-                                : 'bg-white text-gray-400 border-gray-200 hover:text-blue-600 hover:border-blue-200'
-                            }`}
-                            title="Als Mannschaftsführer festlegen/entfernen"
+                            onClick={() => handleRestoreRemovedMember(m.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors"
+                            title={`Entfernen aus ${team.name} rückgängig machen`}
                           >
-                            <Shield className="w-3.5 h-3.5" fill={isCap ? 'currentColor' : 'none'} />
-                            <span className="hidden sm:inline">MF</span>
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Behalten</span>
                           </button>
-                        ) : isCap ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border bg-blue-50 text-blue-700 border-blue-200"
-                            title="Eingetragener Mannschaftsführer"
-                          >
-                            <Shield className="w-3.5 h-3.5" fill="currentColor" />
-                            <span className="hidden sm:inline">MF</span>
-                          </span>
-                        ) : null}
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStamm(m.id)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                                isStamm
+                                  ? 'bg-yellow-50 text-yellow-700 border-yellow-300 shadow-2xs'
+                                  : 'bg-white text-gray-400 border-gray-200 hover:text-yellow-600 hover:border-yellow-200'
+                              }`}
+                              title="Als Stammspieler setzen/entfernen"
+                            >
+                              <Star className="w-3.5 h-3.5" fill={isStamm ? 'currentColor' : 'none'} />
+                              <span className="hidden sm:inline">Stamm</span>
+                            </button>
+
+                            {canManageCaptainsAndSub ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleCaptain(m.id)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                                  isCap
+                                    ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-2xs'
+                                    : 'bg-white text-gray-400 border-gray-200 hover:text-blue-600 hover:border-blue-200'
+                                }`}
+                                title="Als Mannschaftsführer festlegen/entfernen"
+                              >
+                                <Shield className="w-3.5 h-3.5" fill={isCap ? 'currentColor' : 'none'} />
+                                <span className="hidden sm:inline">MF</span>
+                              </button>
+                            ) : isCap ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border bg-blue-50 text-blue-700 border-blue-200"
+                                title="Eingetragener Mannschaftsführer"
+                              >
+                                <Shield className="w-3.5 h-3.5" fill="currentColor" />
+                                <span className="hidden sm:inline">MF</span>
+                              </span>
+                            ) : null}
+
+                            {canRemoveThisMember && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMemberFromTeam(m.id)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+                                title={
+                                  isNewlyAdded
+                                    ? 'Wieder aus der Auswahl entfernen'
+                                    : `Mitglied komplett aus Team "${team.name}" entfernen`
+                                }
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
                   );
@@ -673,6 +770,35 @@ export const TeamRoundTransitionModal: React.FC<TeamRoundTransitionModalProps> =
           {/* 3. TRANSPARENTE AUSWIRKUNGS-VORSCHAU */}
           <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-2.5 text-xs text-gray-800">
             <div className="font-bold text-blue-900">Was beim Speichern exakt passiert:</div>
+
+            {(addedMemberIds.length > 0 || removedMemberIds.length > 0) && (
+              <div className="flex items-start gap-2 pb-1">
+                {removedMemberIds.length > 0 ? (
+                  <UserMinus className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                ) : (
+                  <UserPlus className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                )}
+                <span>
+                  <strong>Team-Zugehörigkeit ({team.name}):</strong>{' '}
+                  {addedMemberIds.length > 0 && (
+                    <>
+                      <strong>{addedMemberIds.length}</strong>{' '}
+                      {addedMemberIds.length === 1 ? 'Zugang wird' : 'Zugänge werden'} fest ins Team aufgenommen
+                      {removedMemberIds.length > 0 ? '; ' : '.'}
+                    </>
+                  )}
+                  {removedMemberIds.length > 0 && (
+                    <>
+                      <strong>{removedMemberIds.length}</strong>{' '}
+                      {removedMemberIds.length === 1 ? 'Mitglied wird' : 'Mitglieder werden'} aus {team.name} entfernt
+                      {!isNewSeasonStart
+                        ? ` (bisherige Vorrunden-Einsätze bleiben erhalten; Zugriff auf nuScore-PINs von ${team.name} endet sofort).`
+                        : '.'}
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
 
             {!linkedSubscription ? (
               <p className="text-gray-600">

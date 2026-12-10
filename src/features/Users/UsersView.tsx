@@ -1,3 +1,5 @@
+// [2026-12-10] [16:48] - UX-CLEANUP: Aktive Halbserien-Anzeige ('RL: ...') einmalig und platzsparend links neben/unter der Überschrift 'Verein & Rechte' platziert; 'Rangliste'-Button rechts wieder kompakt gehalten, damit keine Nachbar-Buttons verdrängt werden.
+// [2026-12-10] [16:31] - UX-IMPROVEMENT: Aktuell aktive Halbserie (z. B. 'Vorrunde 26/27' bzw. mobil 'VR 26/27') direkt im gelben 'Rangliste'-Button oben rechts sichtbar gemacht (gilt für 'Mitglieder' und 'Teams & Gruppen').
 // [2026-12-09] [16:41] - UX-IMPROVEMENT: Button 'Rangliste' aus der unteren Tabellen-Filterleiste nach oben rechts in den Haupt-Header von 'Verein & Rechte' verschoben (sichtbar in 'Mitglieder' und 'Teams & Gruppen').
 // [2026-12-01] - UX-MOBILE: Kopfbereich (Titel + Aktions-Buttons in einer Zeile) und Tab-Reiter (Kurzlabels auf Smartphones) für maximale Übersichtlichkeit auf dem Handy optimiert.
 // [2026-12-01] - UX-IMPROVEMENT: Deep-Link Support für Tab-Navigation via location.state?.tab (z. B. direkter Sprung aus dem Dashboard in "Ehrungen & Jubiläen") ergänzt.
@@ -29,6 +31,7 @@ import { RoleMatrixModal } from './RoleMatrixModal';
 import { UserSuccessionModal } from './UserSuccessionModal'; 
 import { TeamFormModal } from './TeamFormModal'; 
 import { RankingOverviewModal } from './components/RankingOverviewModal'; 
+import { formatActivePeriodsSummary, getClubActivePeriods } from './utils/rankingUtils';
 
 import { AppUserTab } from './tabs/AppUserTab';
 import { MitgliederTab } from './tabs/MitgliederTab';
@@ -41,11 +44,14 @@ import type { Helper, User, Group, AgendaItem, Team } from '../../core/types/mod
 export const UsersView: React.FC = () => {
   const location = useLocation();
   const { 
-    user, roleProfiles, groups, fetchUsersAndHelpers, fetchTemplatesAndRoutines, fetchEvents, fetchTasks, fetchTeams,
+    user, helpers, roleProfiles, groups, fetchUsersAndHelpers, fetchTemplatesAndRoutines, fetchEvents, fetchTasks, fetchTeams,
     saveAgendaItem, isUsersLoading,
     focusedHelperId, 
     allAgendaItems 
   } = useClubStore(); // CHIRURGISCHER EINGRIFF: deleteHelper entfernt
+
+  const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
+  const activePeriodLabel = useMemo(() => formatActivePeriodsSummary(activePeriods, false), [activePeriods]);
   
   const requestedTab = (location.state as { tab?: 'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'; targetYear?: number } | null)?.tab;
   const requestedTargetYear = (location.state as { targetYear?: number } | null)?.targetYear;
@@ -148,9 +154,21 @@ export const UsersView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3">
-        {/* CHIRURGISCHER EINGRIFF: Überschrift angepasst */}
-        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Verein & Rechte</h1>
+      <div className="flex items-start sm:items-center justify-between gap-2 mb-2 sm:mb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5 min-w-0">
+          {/* CHIRURGISCHER EINGRIFF: Überschrift angepasst */}
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">Verein & Rechte</h1>
+          {(activeTab === 'mitglieder' || activeTab === 'teams') && activePeriodLabel && (
+            <button
+              type="button"
+              onClick={() => setIsRankingModalOpen(true)}
+              title="Aktuell aktive Rangliste für alle Sortierungen (klicken zum Ansehen/Umschalten)"
+              className="self-start sm:self-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100 transition-colors max-w-full truncate"
+            >
+              <span className="truncate">RL: {activePeriodLabel}</span>
+            </button>
+          )}
+        </div>
         
         <div className="flex items-center gap-1.5 sm:gap-3 justify-end shrink-0">
           {(activeTab === 'mitglieder' || activeTab === 'teams') && (
@@ -160,7 +178,7 @@ export const UsersView: React.FC = () => {
               title="Vereins-Rangliste ansehen, aktivieren oder aus click-TT importieren"
               className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-amber-50 text-amber-800 font-bold border border-amber-200 rounded-lg shadow-sm hover:bg-amber-100 transition whitespace-nowrap"
             >
-              <Award className="w-4 h-4 mr-1 sm:mr-1.5 text-amber-600" />
+              <Award className="w-4 h-4 mr-1 sm:mr-1.5 text-amber-600 shrink-0" />
               <span>Rangliste</span>
             </button>
           )}

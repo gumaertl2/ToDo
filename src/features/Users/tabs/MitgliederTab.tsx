@@ -1,3 +1,6 @@
+// [2026-12-10] [16:59] - UX-COMPACT: Status-Spalte auf 'S' mit Kurzbadges 'A'/'P'/'J' verdichtet, kompakte Spaltenbreiten ('w-px') für enge Abstände zwischen Rang/Alias/Geburt/Eintritt gesetzt, 'Akten' auf ein festes 3-Spalten-Raster (Kreise/Symbole exakt untereinander) umgestellt und Bearbeitungsspalte direkt linksbündig an 'Akten' gerückt.
+// [2026-12-10] [16:50] - UX-IMPROVEMENT: Bei aktiver Ranglisten-Sortierung steht der Rangplatz direkt vor dem Namen (sofort auf dem Smartphone sichtbar, hintere 'Rang'-Spalte dann ohne Dopplung ausgeblendet); Admin-Indikatoren (App-Login, DSGVO-Papier, Jugendschutz) in eigene Spalte 'Akten' vor den Bearbeiten-Stift verschoben und 'NAME'-Kopf wieder kompakt gehalten.
+// [2026-12-10] [16:31] - UX-IMPROVEMENT: Im Tabellenkopf-Badge bei aktiver Ranglisten-Sortierung wird die aktuell gültige Halbserie kompakt mit angezeigt (z. B. 'Rangliste · VR 26/27').
 // [2026-12-09] [16:41] - UX-CLEANUP: Doppelten 'Rangliste'-Button aus der unteren Tabellen-Filterleiste entfernt (sitzt nun zentral oben rechts im Kopfbereich von 'UsersView.tsx').
 // [2026-12-09] [15:51] - REFACTOR & BUGFIX: Rang-Anzeige, Jugend-Filter und Ranglisten-Sortierung prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass zur Rückrunde abgemeldete Spieler keinen Alt-Rang mehr behalten.
 // [2026-12-09] [11:47] - SEC-FEATURE: Mannschaftsführer ('captainHelperIds') erhalten in der Mitglieder-Übersicht ebenfalls Spielbetriebs-Sicht auf Jugendspieler ('hasJugendAccess').
@@ -35,7 +38,12 @@ import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import { EditableCell } from '../components/EditableCell';
 import { QuickAddHelperRow } from '../components/QuickAddHelperRow';
-import { compareHelpersByRank, getClubActivePeriods, getHelperRank, parseRankParts } from '../utils/rankingUtils';
+import {
+  compareHelpersByRank,
+  getClubActivePeriods,
+  getHelperRank,
+  parseRankParts
+} from '../utils/rankingUtils';
 
 type SortDirection = 'asc' | 'desc' | 'md-asc' | 'md-desc' | 'ln-asc' | 'ln-desc' | 'cal-asc';
 
@@ -446,6 +454,57 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
     (hasSensitiveAccess && statusFilter.has('PASSIV') ? 1 : 0) +
     (hasJugendAccess && statusFilter.has('JUGEND') ? 1 : 0);
   const hasActiveFilterHighlight = !!selectedTeamFilter || showParentInfo || activeVisibleStatuses !== expectedDefaultStatuses;
+  const isSortedByRanking = sortConfig.key === 'rankAdult';
+  const onlyYouthFilterActive = statusFilter.has('JUGEND') && !statusFilter.has('AKTIV');
+
+  const renderHelperRankBadges = (h: Helper, compactPrefixFallback = false) => {
+    const activeAdultRank = getHelperRank(h, 'ADULT', activePeriods.adultPeriod);
+    const activeYouthRank = getHelperRank(h, 'YOUTH', activePeriods.youthPeriod);
+
+    if (compactPrefixFallback && onlyYouthFilterActive) {
+      return activeYouthRank ? (
+        <span className="px-1.5 py-0.5 rounded text-[11px] bg-purple-50 text-purple-700 border border-purple-200 font-mono font-bold shrink-0">
+          {activeYouthRank}
+        </span>
+      ) : (
+        <span className="px-1.5 py-0.5 rounded text-[11px] font-mono text-gray-300 bg-gray-50 border border-gray-200 shrink-0">
+          —
+        </span>
+      );
+    }
+
+    return (
+      <div
+        onClick={
+          canManageMitglieder && !compactPrefixFallback
+            ? () => openHelperEditor(h)
+            : undefined
+        }
+        className={`flex items-center gap-1 shrink-0 ${canManageMitglieder && !compactPrefixFallback ? 'cursor-pointer' : ''}`}
+        title={canManageMitglieder && !compactPrefixFallback ? 'Klicken zum Bearbeiten der Rangnummern' : undefined}
+      >
+        {activeAdultRank && (
+          <span className="px-1.5 py-0.5 rounded text-[11px] bg-blue-50 text-blue-700 border border-blue-200 font-mono font-bold">
+            {activeYouthRank ? `E ${activeAdultRank}` : activeAdultRank}
+          </span>
+        )}
+        {activeYouthRank && (
+          <span className="px-1.5 py-0.5 rounded text-[11px] bg-purple-50 text-purple-700 border border-purple-200 font-mono font-bold">
+            J {activeYouthRank}
+          </span>
+        )}
+        {!activeAdultRank && !activeYouthRank && (
+          compactPrefixFallback ? (
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-mono text-gray-300 bg-gray-50 border border-gray-200">
+              —
+            </span>
+          ) : (
+            <span className="text-gray-300">—</span>
+          )
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -653,7 +712,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   )}
                   Name 
                   {(sortConfig.key === 'name' || sortConfig.key === 'rankAdult') && (
-                    <span className="text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded ml-1">
+                    <span className="text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded ml-1 whitespace-nowrap">
                       {sortConfig.key === 'rankAdult'
                         ? 'Rangliste'
                         : sortConfig.direction.startsWith('ln-')
@@ -664,35 +723,41 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   {sortConfig.key === 'rankAdult' ? renderSortIcon('rankAdult') : renderSortIcon('name')}
                 </div>
               </th>
-              <th onClick={() => handleSort('telefon')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+              <th onClick={() => handleSort('telefon')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                 <div className="flex items-center gap-1">Telefon {renderSortIcon('telefon')}</div>
               </th>
-              <th onClick={() => handleSort('email')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+              <th onClick={() => handleSort('email')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                 <div className="flex items-center gap-1">E-Mail {renderSortIcon('email')}</div>
               </th>
-              <th onClick={() => handleSort('memberStatus')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
-                <div className="flex items-center gap-1">Status {renderSortIcon('memberStatus')}</div>
+              <th
+                onClick={() => handleSort('memberStatus')}
+                className="px-1.5 py-2 text-center text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px"
+                title="Status sortieren (A = Aktiv, P = Passiv, J = Jugend)"
+              >
+                <div className="inline-flex items-center justify-center gap-0.5">S {renderSortIcon('memberStatus')}</div>
               </th>
-              <th onClick={() => handleSort('rankAdult')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors" title="Erst Erwachsene, dann Jugend">
-                <div className="flex items-center gap-1">Rang {renderSortIcon('rankAdult')}</div>
-              </th>
-              <th onClick={() => handleSort('alias')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+              {!isSortedByRanking && (
+                <th onClick={() => handleSort('rankAdult')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px" title="Erst Erwachsene, dann Jugend">
+                  <div className="flex items-center gap-1">Rang {renderSortIcon('rankAdult')}</div>
+                </th>
+              )}
+              <th onClick={() => handleSort('alias')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                 <div className="flex items-center gap-1">Alias {renderSortIcon('alias')}</div>
               </th>
               
               {showParentInfo && (
                 <>
-                  <th onClick={() => handleSort('telefonEltern')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+                  <th onClick={() => handleSort('telefonEltern')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                     <div className="flex items-center gap-1">Tel. Eltern {renderSortIcon('telefonEltern')}</div>
                   </th>
-                  <th onClick={() => handleSort('emailEltern')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+                  <th onClick={() => handleSort('emailEltern')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                     <div className="flex items-center gap-1">E-Mail Eltern {renderSortIcon('emailEltern')}</div>
                   </th>
                 </>
               )}
 
               {hasSensitiveAccess && (
-                <th onClick={() => handleSort('geburtsdatum')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+                <th onClick={() => handleSort('geburtsdatum')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                   <div className="flex items-center gap-1">
                     Geburt 
                     {sortConfig.key === 'geburtsdatum' && (
@@ -709,7 +774,7 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                 </th>
               )}
               {hasSensitiveAccess && (
-                <th onClick={() => handleSort('eintrittsdatum')} className="px-2 sm:px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors">
+                <th onClick={() => handleSort('eintrittsdatum')} className="px-2 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors whitespace-nowrap w-px">
                   <div className="flex items-center gap-1">
                     Eintritt 
                     {sortConfig.key === 'eintrittsdatum' && (
@@ -721,7 +786,15 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   </div>
                 </th>
               )}
-              {canManageMitglieder && <th className="px-2 sm:px-3 py-2"></th>}
+              {canManageMitglieder && (
+                <th
+                  className="px-2 py-2 text-center text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap w-px"
+                  title="Spalte 1: App-Zugang (Grün/Gelb/Grau) · Spalte 2: Schriftliche DSGVO-Erklärung · Spalte 3: Jugendschutz"
+                >
+                  Akten
+                </th>
+              )}
+              {canManageMitglieder && <th className="pl-1.5 pr-3 py-2 text-left"></th>}
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
@@ -747,14 +820,8 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                           title={`${h.name} zum Team hinzufügen/entfernen`}
                         />
                       )}
-                      {renderAppAccessIndicator(h)}
-                      
-                      {canManageMitglieder && (
-                        <div className="flex items-center gap-0.5 mr-1 shrink-0">
-                          {h.hasWrittenDsgvoConsent && <span title="Schriftliche DSGVO-Erklärung liegt vor" className="flex items-center"><FileSignature className="w-3.5 h-3.5 text-slate-400" /></span>}
-                          {h.hasYouthWorkClearance && <span title="Unbedenklichkeitsbescheinigung Jugendarbeit liegt vor" className="flex items-center"><ShieldAlert className="w-3.5 h-3.5 text-blue-400" /></span>}
-                        </div>
-                      )}
+
+                      {isSortedByRanking && renderHelperRankBadges(h, true)}
 
                       <EditableCell value={h.name} onSave={val => handleInlineUpdateHelper(h, 'name', val)} disabled={!canManageMitglieder} placeholder="Vorname Nachname" />
                       
@@ -773,8 +840,8 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                     </div>
                   </td>
                   
-                  <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
+                  <td className="px-2 py-1.5 whitespace-nowrap w-px">
+                    <div className="flex items-center gap-1.5">
                       {h.telefon && (
                         <a href={`tel:${h.telefon}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm shrink-0" title="Anrufen">
                           <Phone className="w-3.5 h-3.5" />
@@ -784,52 +851,46 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                     </div>
                   </td>
                   
-                  <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
+                  <td className="px-2 py-1.5 whitespace-nowrap w-px">
                     <EditableCell value={h.email || ''} type="email" onSave={val => handleInlineUpdateHelper(h, 'email', val)} disabled={!canManageMitglieder} placeholder="--" />
                   </td>
                   
-                  <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs font-bold text-gray-600">
-                    <span onClick={() => { if(canManageMitglieder) openHelperEditor(h); }} className={`${canManageMitglieder ? 'cursor-pointer hover:opacity-80' : 'cursor-default'} px-2 py-0.5 rounded-full ${h.memberStatus === 'PASSIV' ? 'bg-gray-100 text-gray-500' : h.memberStatus === 'JUGEND' ? 'bg-purple-100 text-purple-700' : 'bg-green-100 text-green-700'}`}>
-                      {h.memberStatus || 'AKTIV'}
-                    </span>
-                  </td>
-
-                  <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap text-xs">
+                  <td className="px-1.5 py-1.5 whitespace-nowrap text-center text-xs font-bold text-gray-600 w-px">
                     {(() => {
-                      const activeAdultRank = getHelperRank(h, 'ADULT', activePeriods.adultPeriod);
-                      const activeYouthRank = getHelperRank(h, 'YOUTH', activePeriods.youthPeriod);
+                      const fullStatus = h.memberStatus || 'AKTIV';
+                      const shortStatus = fullStatus === 'PASSIV' ? 'P' : fullStatus === 'JUGEND' ? 'J' : 'A';
+                      const colorClass =
+                        fullStatus === 'PASSIV'
+                          ? 'bg-gray-100 text-gray-500'
+                          : fullStatus === 'JUGEND'
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-green-100 text-green-700';
                       return (
-                        <div
+                        <span
                           onClick={() => { if (canManageMitglieder) openHelperEditor(h); }}
-                          className={`flex items-center gap-1 ${canManageMitglieder ? 'cursor-pointer' : ''}`}
-                          title={canManageMitglieder ? 'Klicken zum Bearbeiten der Rangnummern' : undefined}
+                          title={`Status: ${fullStatus}`}
+                          className={`${canManageMitglieder ? 'cursor-pointer hover:opacity-80' : 'cursor-default'} inline-flex items-center justify-center w-6 h-5 rounded-full text-[11px] font-extrabold ${colorClass}`}
                         >
-                          {activeAdultRank && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono font-bold">
-                              {activeYouthRank ? `E ${activeAdultRank}` : activeAdultRank}
-                            </span>
-                          )}
-                          {activeYouthRank && (
-                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-mono font-bold">
-                              J {activeYouthRank}
-                            </span>
-                          )}
-                          {!activeAdultRank && !activeYouthRank && (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </div>
+                          {shortStatus}
+                        </span>
                       );
                     })()}
                   </td>
+
+                  {!isSortedByRanking && (
+                    <td className="px-2 py-1.5 whitespace-nowrap text-xs w-px">
+                      {renderHelperRankBadges(h, false)}
+                    </td>
+                  )}
                   
-                  <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
+                  <td className="px-2 py-1.5 whitespace-nowrap w-px">
                     <EditableCell value={h.alias} onSave={val => handleInlineUpdateHelper(h, 'alias', val)} disabled={!canManageMitglieder} placeholder="Pflichtfeld" className="font-bold text-blue-700" />
                   </td>
                   
                   {showParentInfo && (
                     <>
-                      <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                      <td className="px-2 py-1.5 whitespace-nowrap w-px">
+                        <div className="flex items-center gap-1.5">
                           {h.telefonEltern && (
                             <a href={`tel:${h.telefonEltern}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm shrink-0" title="Anrufen">
                               <Phone className="w-3.5 h-3.5" />
@@ -838,21 +899,21 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                           <EditableCell value={h.telefonEltern || ''} type="tel" onSave={val => handleInlineUpdateHelper(h, 'telefonEltern', val)} disabled={!canManageMitglieder} className="font-mono text-gray-700" placeholder="--" />
                         </div>
                       </td>
-                      <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
+                      <td className="px-2 py-1.5 whitespace-nowrap w-px">
                         <EditableCell value={h.emailEltern || ''} type="email" onSave={val => handleInlineUpdateHelper(h, 'emailEltern', val)} disabled={!canManageMitglieder} placeholder="--" />
                       </td>
                     </>
                   )}
 
                   {hasSensitiveAccess && (
-                    <td className={`px-2 sm:px-3 py-1.5 whitespace-nowrap ${isBirthdayMonth ? 'bg-yellow-50' : ''}`}>
+                    <td className={`px-2 py-1.5 whitespace-nowrap w-px ${isBirthdayMonth ? 'bg-yellow-50' : ''}`}>
                       <div className="flex flex-col">
                         <div className="flex items-center">
-                          {isBirthdayMonth && <Cake className="w-4 h-4 text-orange-500 mr-2 animate-pulse" />}
+                          {isBirthdayMonth && <Cake className="w-4 h-4 text-orange-500 mr-1.5 animate-pulse" />}
                           <EditableCell value={h.geburtsdatum || ''} type="date" onSave={val => handleInlineUpdateHelper(h, 'geburtsdatum', val)} disabled={!canManageMitglieder} placeholder="--" className={isBirthdayMonth ? 'font-bold text-orange-700' : ''} />
                         </div>
                         {h.geburtsdatum && (
-                          <div className="text-[10px] mt-0.5 ml-6">
+                          <div className="text-[10px] mt-0.5 ml-5">
                             {(() => {
                               const d = getDaysUntilBirthday(h.geburtsdatum);
                               if (d === 0) return <span className="text-pink-600 font-bold">Heute! 🎉</span>;
@@ -868,12 +929,36 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                     </td>
                   )}
                   {hasSensitiveAccess && (
-                    <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap"><EditableCell value={h.eintrittsdatum || ''} type="date" onSave={val => handleInlineUpdateHelper(h, 'eintrittsdatum', val)} disabled={!canManageMitglieder} placeholder="--" /></td>
+                    <td className="px-2 py-1.5 whitespace-nowrap w-px"><EditableCell value={h.eintrittsdatum || ''} type="date" onSave={val => handleInlineUpdateHelper(h, 'eintrittsdatum', val)} disabled={!canManageMitglieder} placeholder="--" /></td>
                   )}
 
                   {canManageMitglieder && (
-                    <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap text-right">
-                      <div className="flex items-center gap-2 justify-end">
+                    <td className="px-2 py-1.5 whitespace-nowrap text-center w-px">
+                      <div className="inline-grid grid-cols-3 items-center justify-items-center w-[54px]">
+                        <span className="flex items-center justify-center w-4 h-4">
+                          {renderAppAccessIndicator(h)}
+                        </span>
+                        <span className="flex items-center justify-center w-4 h-4">
+                          {h.hasWrittenDsgvoConsent ? (
+                            <span title="Schriftliche DSGVO-Erklärung liegt vor" className="flex items-center">
+                              <FileSignature className="w-3.5 h-3.5 text-slate-400" />
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="flex items-center justify-center w-4 h-4">
+                          {h.hasYouthWorkClearance ? (
+                            <span title="Unbedenklichkeitsbescheinigung Jugendarbeit liegt vor" className="flex items-center">
+                              <ShieldAlert className="w-3.5 h-3.5 text-blue-400" />
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                    </td>
+                  )}
+
+                  {canManageMitglieder && (
+                    <td className="pl-1.5 pr-3 py-1.5 whitespace-nowrap text-left">
+                      <div className="flex items-center gap-1 justify-start">
                         <button onClick={() => openHelperEditor(h)} className="text-gray-400 hover:text-blue-600 p-1 rounded hover:bg-blue-50" title="Bearbeiten"><Edit2 className="w-4 h-4" /></button>
                         <button onClick={() => handleSafeDeleteHelper(h)} className="text-red-400 hover:text-red-600 p-1 rounded hover:bg-red-50" title="Löschen"><Trash2 className="w-4 h-4" /></button>
                       </div>
@@ -884,7 +969,13 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
             })}
             
             {canManageMitglieder && (
-              <QuickAddHelperRow onAdd={handleQuickAddHelper} existingAliases={helpers.map(h => h.alias)} hasSensitiveAccess={hasSensitiveAccess} />
+              <QuickAddHelperRow
+                onAdd={handleQuickAddHelper}
+                existingAliases={helpers.map(h => h.alias)}
+                hasSensitiveAccess={hasSensitiveAccess}
+                showRankColumn={!isSortedByRanking}
+                showParentInfo={showParentInfo}
+              />
             )}
           </tbody>
         </table>

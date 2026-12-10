@@ -1,3 +1,5 @@
+// [2026-12-10] [16:59] - UX-COMPACT: Kompakte Feldbreiten ('A/P/J'-Status, 'w-24' Alias, 'w-28' Daten) und linksbündiger Speichern-Button passend zum verdichteten MitgliederTab-Layout.
+// [2026-12-10] [16:49] - UX-ALIGNMENT: Spalten-Synchronität mit MitgliederTab.tsx (optionale Rang-/Eltern-Spalten + eigene 'Akten'-Spalte für die DSGVO-Checkbox vor dem Speichern-Button) hergestellt.
 // 2026-04-18 09:00 - REFACTORING: Schnelleingabe ausgelagert
 // 2026-04-19 14:55 - CHIRURGISCHER EINGRIFF: Always-on Logik & Spalten-Layout Name->Tel->Email->Status->Alias
 // src/features/Users/components/QuickAddHelperRow.tsx
@@ -8,10 +10,18 @@ import type { Helper } from '../../../core/types/models';
 interface QuickAddHelperRowProps {
   onAdd: (data: Partial<Helper>) => Promise<void>;
   existingAliases: string[];
-  hasSensitiveAccess: boolean; 
+  hasSensitiveAccess: boolean;
+  showRankColumn?: boolean;
+  showParentInfo?: boolean;
 }
 
-export const QuickAddHelperRow: React.FC<QuickAddHelperRowProps> = ({ onAdd, existingAliases, hasSensitiveAccess }) => {
+export const QuickAddHelperRow: React.FC<QuickAddHelperRowProps> = ({
+  onAdd,
+  existingAliases,
+  hasSensitiveAccess,
+  showRankColumn = true,
+  showParentInfo = false
+}) => {
   const [name, setName] = useState('');
   const [alias, setAlias] = useState('');
   const [memberStatus, setMemberStatus] = useState<'AKTIV'|'PASSIV'|'JUGEND'>('AKTIV');
@@ -76,98 +86,110 @@ export const QuickAddHelperRow: React.FC<QuickAddHelperRowProps> = ({ onAdd, exi
 
   return (
     <tr className="bg-blue-50/30 border-t-2 border-blue-200">
-      <td className="px-4 py-1.5 whitespace-nowrap">
+      <td className="px-2 sm:px-3 py-1.5 whitespace-nowrap">
         <input 
           type="text" 
           value={name} 
           onChange={e => handleNameChange(e.target.value)} 
           placeholder="Neuer Name *" 
-          className="w-full p-1.5 text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
+          className="w-44 p-1.5 text-xs sm:text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
         />
       </td>
-      <td className="px-4 py-1.5 whitespace-nowrap">
+      <td className="px-2 py-1.5 whitespace-nowrap">
         <input 
           type="tel" 
           value={telefon} 
           onChange={e => setTelefon(e.target.value)} 
           placeholder="Telefon" 
-          className="w-full p-1.5 text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
+          className="w-32 p-1.5 text-xs sm:text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
         />
       </td>
-      <td className="px-4 py-1.5 whitespace-nowrap">
+      <td className="px-2 py-1.5 whitespace-nowrap">
         <input 
           type="email" 
           value={email} 
           onChange={e => setEmail(e.target.value)} 
           placeholder="E-Mail" 
-          className="w-full p-1.5 text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
+          className="w-44 p-1.5 text-xs sm:text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
         />
       </td>
-      <td className="px-4 py-1.5 whitespace-nowrap">
+      <td className="px-1.5 py-1.5 whitespace-nowrap text-center">
         <select 
           value={memberStatus} 
-          onChange={e => setMemberStatus(e.target.value as any)} 
-          className="w-full p-1.5 text-sm border border-gray-300 rounded bg-white outline-none shadow-sm focus:border-blue-400"
+          onChange={e => setMemberStatus(e.target.value as 'AKTIV' | 'PASSIV' | 'JUGEND')} 
+          title="Status wählen (A = Aktiv, P = Passiv, J = Jugend)"
+          className="w-12 py-1.5 px-1 text-xs font-bold border border-gray-300 rounded bg-white outline-none shadow-sm focus:border-blue-400 cursor-pointer"
         >
-          <option value="AKTIV">Aktiv</option>
-          <option value="PASSIV">Passiv</option>
-          <option value="JUGEND">Jugend</option>
+          <option value="AKTIV">A</option>
+          <option value="PASSIV">P</option>
+          <option value="JUGEND">J</option>
         </select>
       </td>
-      <td className="px-4 py-1.5 whitespace-nowrap">
+      {showRankColumn && (
+        <td className="px-2 py-1.5 whitespace-nowrap text-xs text-gray-300">—</td>
+      )}
+      <td className="px-2 py-1.5 whitespace-nowrap">
         <input 
           type="text" 
           value={alias} 
           onChange={e => {setAlias(e.target.value); setAliasModified(true);}} 
           placeholder="Alias *" 
-          className="w-full p-1.5 text-sm border border-blue-200 font-bold text-blue-700 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
+          className="w-24 p-1.5 text-xs sm:text-sm border border-blue-200 font-bold text-blue-700 rounded outline-none shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-100" 
         />
       </td>
+      {showParentInfo && (
+        <>
+          <td className="px-2 py-1.5 whitespace-nowrap text-xs text-gray-300">—</td>
+          <td className="px-2 py-1.5 whitespace-nowrap text-xs text-gray-300">—</td>
+        </>
+      )}
       
       {hasSensitiveAccess && (
-        <td className="px-4 py-1.5 whitespace-nowrap">
+        <td className="px-2 py-1.5 whitespace-nowrap">
           <input 
             type={isDateFocused || geburtsdatum ? "date" : "text"}
             onFocus={() => setIsDateFocused(true)}
             onBlur={() => setIsDateFocused(false)}
             value={geburtsdatum} onChange={e => setGeburtsdatum(e.target.value)} 
             placeholder="Geburtstag"
-            className="w-full p-1.5 text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400" 
+            className="w-28 p-1.5 text-xs border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400" 
           />
         </td>
       )}
       {hasSensitiveAccess && (
-        <td className="px-4 py-1.5 whitespace-nowrap">
+        <td className="px-2 py-1.5 whitespace-nowrap">
           <input 
             type="date"
             value={eintrittsdatum} 
             onChange={e => setEintrittsdatum(e.target.value)} 
-            className="w-full p-1.5 text-sm border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400" 
+            className="w-28 p-1.5 text-xs border border-gray-300 rounded outline-none shadow-sm focus:border-blue-400" 
           />
         </td>
       )}
 
-      <td className="px-4 py-1.5 whitespace-nowrap text-right">
-        <div className="flex flex-col items-end gap-1.5">
-          <label className="flex items-center text-[10px] text-gray-600 font-medium cursor-pointer" title="DSGVO Zustimmung erforderlich">
-            <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mr-1.5 w-3 h-3 text-blue-600 rounded border-gray-300 focus:ring-blue-500" /> 
-            DSGVO ✓
-          </label>
-          <div className="flex gap-1">
-            <button 
-              onClick={handleSave} 
-              disabled={!name.trim() || !alias.trim() || !consent || isSaving} 
-              className="flex items-center justify-center bg-blue-600 text-white px-2.5 py-1.5 rounded text-xs font-bold hover:bg-blue-700 disabled:opacity-40 transition-all shadow-sm"
-              title="Speichern"
-            >
-              {isSaving ? '...' : <span><Plus className="w-3.5 h-3.5 mr-1 inline-block"/>Hinzufügen</span>}
-            </button>
-            <button onClick={reset} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded transition-colors" title="Abbrechen">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      <td className="px-2 py-1.5 whitespace-nowrap text-center">
+        <label className="inline-flex items-center text-[10px] text-gray-600 font-medium cursor-pointer" title="DSGVO Zustimmung erforderlich">
+          <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mr-1 w-3.5 h-3.5 text-blue-600 rounded border-gray-300 focus:ring-blue-500" /> 
+          DSGVO
+        </label>
+      </td>
+
+      <td className="pl-1.5 pr-3 py-1.5 whitespace-nowrap text-left">
+        <div className="flex items-center justify-start gap-1">
+          <button 
+            onClick={handleSave} 
+            disabled={!name.trim() || !alias.trim() || !consent || isSaving} 
+            className="flex items-center justify-center bg-blue-600 text-white px-2.5 py-1.5 rounded text-xs font-bold hover:bg-blue-700 disabled:opacity-40 transition-all shadow-sm"
+            title="Speichern"
+          >
+            {isSaving ? '...' : <span><Plus className="w-3.5 h-3.5 mr-1 inline-block"/>Hinzufügen</span>}
+          </button>
+          <button onClick={reset} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded transition-colors" title="Abbrechen">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       </td>
     </tr>
   );
 };
+// --- END OF FILE ---

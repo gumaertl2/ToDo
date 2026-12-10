@@ -1,3 +1,5 @@
+// [2026-12-10] [16:49] - UX-CLEANUP: Doppeltes 'Aktuell: ...'-Schild neben dem Sortier-Umschalter entfernt (aktive Halbserie steht nun einmalig im Haupt-Header von 'UsersView.tsx'); Ranglistenplatz vor dem Spielernamen auf den Team-Kacheln bleibt erhalten.
+// [2026-12-10] [16:31] - UX-IMPROVEMENT: Bei aktiver Sortierung 'Nach Rangliste' wird in allen Wettkampf-Mannschaften der Ranglistenplatz vor dem Spielernamen angezeigt; zudem steht neben dem Sortier-Umschalter transparent, welche Halbserien-Rangliste aktuell aktiv ist.
 // [2026-12-10] [08:46] - FEATURE: Kachel-Button unterscheidet automatisch zwischen Winter-Rundenwechsel ('Rückrunde') und Sommer-Saisonstart ('Neue Saison starten' bei neuer 'Vorrunde').
 // [2026-12-09] [15:52] - REFACTOR & BUGFIX: Kader-Sortierung und Rundenwechsel-Trigger prüfen strikt gegen die vereinsweit aktive Rangliste ('getClubActivePeriods'), sodass vorab im Archiv vorbereitete Ranglisten keinen Rundenwechsel triggern und abgemeldete Spieler ohne Alt-Rang ans Ende sortiert werden.
 // [2026-12-09] [13:12] - UX-FEATURE: Reine Verteiler-Gruppen ('isGroupOnly', z. B. "Abteilungsleitung") optisch von Spielbetriebs-Mannschaften getrennt unter "Gruppen & Verteiler" eingeordnet sowie 'Saison planen', 'Stamm' und 'Captain' auf Gruppen-Kacheln ausgeblendet.
@@ -28,6 +30,7 @@ import {
   comparePeriodKeys,
   formatPeriodLabel,
   getClubActivePeriods,
+  getHelperRank,
   inferTeamRankingCategory,
   parsePeriodKey
 } from '../utils/rankingUtils';
@@ -190,6 +193,8 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
                 if (!m.id) return null;
                 const isTeamCaptain = !isPureGroup && (team.captainHelperIds?.includes(m.id) || false);
                 const isLineup = !isPureGroup && (team.defaultLineupHelperIds?.includes(m.id) || false);
+                const showRankPrefix = !isPureGroup && memberSortMode === 'rank';
+                const memberRank = showRankPrefix ? getHelperRank(m, teamCategory, activeCategoryPeriod) : undefined;
 
                 return (
                   <div key={m.id} className="flex items-stretch justify-between bg-gray-50 border border-gray-200 rounded-md transition-colors overflow-hidden group">
@@ -197,10 +202,28 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
                     <button 
                       onClick={() => setFocusedHelperId(m.id)}
                       title={`${m.name} in der Mitgliederliste anzeigen`}
-                      className="flex items-center gap-2 px-2.5 py-1.5 flex-1 text-left hover:bg-blue-50 focus:outline-none transition-colors"
+                      className="flex items-center gap-2 px-2.5 py-1.5 flex-1 min-w-0 text-left hover:bg-blue-50 focus:outline-none transition-colors"
                     >
-                      <User className="w-3.5 h-3.5 text-gray-400" />
-                      <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700">{m.name}</span>
+                      {showRankPrefix ? (
+                        memberRank ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border shrink-0 ${
+                              teamCategory === 'YOUTH'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {memberRank}
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold text-gray-300 bg-white border border-gray-200 shrink-0">
+                            —
+                          </span>
+                        )
+                      ) : (
+                        <User className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                      )}
+                      <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700 truncate">{m.name}</span>
                     </button>
 
                     {/* Action Buttons für Admins (nur bei Spielbetriebs-Mannschaften) */}

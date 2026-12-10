@@ -1,3 +1,4 @@
+// [2026-12-10] [16:31] - UX-HELPER: 'formatActivePeriodsSummary' ergänzt (kompakte Anzeige der vereinsweit aktiven Halbserie inkl. Differenzierung falls Erwachsene und Jugend auf unterschiedlichen Halbserien stehen).
 // [2026-12-09] [15:49] - REFACTOR & BUGFIX: Vereinfachung auf eine zentrale aktive Rangliste ('getActiveRankingPeriod', 'buildRankingBatchUpdates') für alle App-Sortierungen + Historien-Archiv im Ranglisten-Modal; Kantenfall abgemeldeter Spieler beim Wechsel auf eine neue Halbserie (striktes Leeren des aktiven Rangs bei Erhalt der Vorrunden-Historie) behoben.
 // [2026-12-09] [11:14] - FEATURE: Halbjahres-Ranglisten-Architektur ('YYYY-YYYY_VR' / 'YYYY-YYYY_RR', z. B. 'Vorrunde 26/27', 'Rückrunde 26/27') mit verlustfreier Bestandsdaten-Migration ('2026-2027_VR') und Perioden-Abgleich ergänzt.
 // [2026-11-25] - UX-IMPROVEMENT: Nachname + Vornamen-Teilwort-Matching ergänzt (z. B. "Hans Jörg Herlan" <-> "Jörg Herlan").
@@ -92,6 +93,25 @@ export const formatPeriodShortLabel = (key: RankingPeriodKey): string => {
   const yy1 = String(parsed.startYear).slice(-2);
   const yy2 = String(parsed.endYear).slice(-2);
   return `${parsed.half} ${yy1}/${yy2}`;
+};
+
+/**
+ * Formatiert die aktuell aktivierte Vereins-Rangliste für Header & Toolbars:
+ * - Identische Halbserie (oder nur eine Kategorie befüllt): "Vorrunde 26/27" (bzw. "VR 26/27" bei shortMode=true)
+ * - Abweichende Halbserien zwischen Erwachsenen & Jugend: "Erw. RR 26/27 · Jug. VR 26/27"
+ */
+export const formatActivePeriodsSummary = (
+  activePeriods: ActiveRankingPeriods,
+  shortMode = false
+): string => {
+  const { adultPeriod, youthPeriod } = activePeriods;
+  if (!adultPeriod && !youthPeriod) return '';
+  const fmt = shortMode ? formatPeriodShortLabel : formatPeriodLabel;
+  if (adultPeriod && youthPeriod) {
+    if (adultPeriod === youthPeriod) return fmt(adultPeriod);
+    return `Erw. ${formatPeriodShortLabel(adultPeriod)} · Jug. ${formatPeriodShortLabel(youthPeriod)}`;
+  }
+  return fmt((adultPeriod || youthPeriod) as RankingPeriodKey);
 };
 
 /** Ermittelt die Halbserie ('VR' | 'RR') eines Kalender-/ICS-Spiels aus Beschreibung oder Datum (für den Rundenwechsel-Assistenten). */
