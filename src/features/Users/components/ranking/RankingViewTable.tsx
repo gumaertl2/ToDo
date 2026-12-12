@@ -1,3 +1,4 @@
+// [2026-12-12] [10:22] - UX-FEATURE: Spielernamen in der Ranglisten-Leseansicht sind klickbar (direkter Sprung in den Mitglieder-Tab mit Markierung) und zeigen bei DSGVO-freigegebener Nummer direkte Anruf- ('📞') & WhatsApp-Buttons ('💬').
 // [2026-12-10] [15:37] - FEATURE & REFACTOR: Ranglisten-Tabelle (Lese-Ansicht & Inline-Editor) aus RankingOverviewModal.tsx ausgelagert und um eine deutliche horizontale Trennlinie ('border-t-2 border-slate-300') an jedem Mannschafts-Übergang (z. B. 1.4 -> 2.1, 2.4 -> 3.1) erweitert.
 // src/features/Users/components/ranking/RankingViewTable.tsx
 import React from 'react';
@@ -9,10 +10,13 @@ import {
   CheckCircle2,
   ClipboardPaste,
   Copy,
+  MessageCircle,
+  Phone,
   RotateCcw,
   X
 } from 'lucide-react';
 import type { Helper } from '../../../../core/types/models';
+import { toWhatsappUrl } from '../../../Shared/utils/textUtils';
 import {
   formatPeriodLabel,
   formatPeriodShortLabel,
@@ -59,6 +63,7 @@ interface RankingViewTableProps {
     targetPeriod: RankingPeriodKey
   ) => void;
   onSwitchToImportTab: () => void;
+  onJumpToMember?: (helperId: string) => void;
 }
 
 export const RankingViewTable: React.FC<RankingViewTableProps> = ({
@@ -88,7 +93,8 @@ export const RankingViewTable: React.FC<RankingViewTableProps> = ({
   onShiftTeamDownFromRow,
   onShiftTeamUpIntoGap,
   onCopyFromPreviousPeriod,
-  onSwitchToImportTab
+  onSwitchToImportTab,
+  onJumpToMember
 }) => {
   const renderSecondaryBadge = (h: Helper) => {
     const secondaryCategory: RankingCategory = viewCategory === 'YOUTH' ? 'ADULT' : 'YOUTH';
@@ -427,16 +433,19 @@ export const RankingViewTable: React.FC<RankingViewTableProps> = ({
       <table className="min-w-full">
         <thead className="bg-gray-50">
           <tr>
-            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-32">
+            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-3 sm:px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-24 sm:w-32">
               Rang
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
+            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-3 sm:px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">
               Spieler
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider hidden sm:table-cell">
+            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-3 sm:px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider hidden sm:table-cell">
               Alias
             </th>
-            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-4 py-2.5 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">
+            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-2 sm:px-3 py-2.5 text-center text-xs font-bold text-gray-500 uppercase tracking-wider w-px">
+              Kontakt
+            </th>
+            <th className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 px-3 sm:px-4 py-2.5 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">
               Zweit-Rang
             </th>
           </tr>
@@ -456,10 +465,12 @@ export const RankingViewTable: React.FC<RankingViewTableProps> = ({
             }
             const topBorderClass =
               idx === 0 ? '' : isNewTeam ? 'border-t-2 border-slate-300' : 'border-t border-gray-100';
+            const contactPhone = h.telefon || h.telefonEltern || '';
+            const waUrl = toWhatsappUrl(contactPhone);
 
             return (
               <tr key={h.id} className="hover:bg-blue-50/40 transition-colors">
-                <td className={`${topBorderClass} px-4 py-2 whitespace-nowrap`}>
+                <td className={`${topBorderClass} px-3 sm:px-4 py-2 whitespace-nowrap`}>
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-extrabold font-mono ${
@@ -480,11 +491,50 @@ export const RankingViewTable: React.FC<RankingViewTableProps> = ({
                     )}
                   </div>
                 </td>
-                <td className={`${topBorderClass} px-4 py-2 text-sm font-bold text-gray-900`}>{h.name}</td>
-                <td className={`${topBorderClass} px-4 py-2 text-xs font-semibold text-gray-500 hidden sm:table-cell`}>
+                <td className={`${topBorderClass} px-3 sm:px-4 py-2 text-sm font-bold text-gray-900`}>
+                  {onJumpToMember ? (
+                    <button
+                      type="button"
+                      onClick={() => onJumpToMember(h.id)}
+                      className="text-left hover:text-blue-700 hover:underline focus:outline-none transition-colors cursor-pointer"
+                      title={`${h.name} im Mitglieder-Tab anzeigen`}
+                    >
+                      {h.name}
+                    </button>
+                  ) : (
+                    h.name
+                  )}
+                </td>
+                <td className={`${topBorderClass} px-3 sm:px-4 py-2 text-xs font-semibold text-gray-500 hidden sm:table-cell`}>
                   {h.alias}
                 </td>
-                <td className={`${topBorderClass} px-4 py-2 text-right whitespace-nowrap`}>
+                <td className={`${topBorderClass} px-2 sm:px-3 py-2 whitespace-nowrap text-center`}>
+                  {contactPhone ? (
+                    <div className="inline-flex items-center justify-center gap-1">
+                      <a
+                        href={`tel:${contactPhone}`}
+                        className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-2xs"
+                        title={`${h.name} anrufen (${contactPhone})`}
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                      </a>
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-emerald-600 bg-emerald-50 p-1.5 rounded-full hover:bg-emerald-100 transition-colors shadow-2xs"
+                          title={`${h.name} per WhatsApp schreiben`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-gray-300">—</span>
+                  )}
+                </td>
+                <td className={`${topBorderClass} px-3 sm:px-4 py-2 text-right whitespace-nowrap`}>
                   {renderSecondaryBadge(h)}
                 </td>
               </tr>

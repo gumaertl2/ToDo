@@ -1,3 +1,4 @@
+// [2026-12-12] [10:22] - UX-FEATURE: Sprung-Verlinkung ('handleJumpToMember') aus der Ranglisten-Ansicht direkt auf die markierte Zeile im Mitglieder-Tab ergänzt (funktioniert aus Verein & Rechte, Kalender und Saison planen).
 // [2026-12-10] [16:22] - REFACTOR: State-, Import- und Inline-Editor-Steuerung vollständig in 'ranking/useRankingPeriodsAndImport.ts', 'ranking/useRankingInlineEditor.ts' und 'ranking/RankingViewToolbar.tsx' ausgelagert (strikte Trennung von Geschäftslogik und UI gemäß Protokoll 5B).
 // [2026-12-10] [16:07] - UX-FIX: Rechtsbündige Verankerung ('ml-auto') und Viewport-Breitenbegrenzung ('max-w-[calc(100vw-2.5rem)]') beim '+ Spieler hinzufügen'-Popover für schmale Handy-Bildschirme ergänzt.
 // [2026-12-10] [15:38] - REFACTOR & UX-IMPROVEMENT: Modularisierung des 2.050-Zeilen-Modals in 'ranking/rankingDraftUtils.ts', 'ranking/RankingTransitionGuide.tsx', 'ranking/RankingImportTab.tsx' und 'ranking/RankingViewTable.tsx' (inkl. optischer Mannschafts-Trennlinie).
@@ -7,6 +8,7 @@
 // [2026-11-25] - FEATURE: In-App Ranglisten-Modal (Erwachsene & Jugend) inkl. Copy-Paste-Import aus click-TT mit Live-Vorschau und Änderungs-Abgleich.
 // src/features/Users/components/RankingOverviewModal.tsx
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
@@ -41,7 +43,8 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   initialCategory = 'ADULT',
   canManage = false
 }) => {
-  const { helpers, updateHelpersBulk, user, roleProfiles } = useClubStore();
+  const navigate = useNavigate();
+  const { helpers, updateHelpersBulk, user, roleProfiles, setFocusedHelperId } = useClubStore();
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   const isAllowedToManage = useMemo(() => {
@@ -109,6 +112,12 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
   const handleCloseModal = () => {
     if (!editor.confirmDiscardIfDirty()) return;
     onClose();
+  };
+
+  const handleJumpToMember = (helperId: string) => {
+    setFocusedHelperId(helperId);
+    onClose();
+    navigate('/users', { state: { tab: 'mitglieder' } });
   };
 
   const isErrorFeedback = Boolean(periods.saveFeedback && periods.saveFeedback.startsWith('⚠️'));
@@ -278,6 +287,7 @@ export const RankingOverviewModal: React.FC<RankingOverviewModalProps> = ({
                 onShiftTeamUpIntoGap={editor.handleShiftTeamUpIntoGap}
                 onCopyFromPreviousPeriod={periods.copyFromPreviousPeriod}
                 onSwitchToImportTab={() => handleSwitchTab('IMPORT')}
+                onJumpToMember={handleJumpToMember}
               />
             </div>
           </div>

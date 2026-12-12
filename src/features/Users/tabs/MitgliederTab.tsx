@@ -1,3 +1,4 @@
+// [2026-12-12] [10:21] - UX-FEATURE: Direktes WhatsApp-Symbol (grün) neben dem blauen Telefon-Symbol in den Rufnummern-Spalten ('Telefon' & 'Tel. Eltern') ergänzt.
 // [2026-12-10] [16:59] - UX-COMPACT: Status-Spalte auf 'S' mit Kurzbadges 'A'/'P'/'J' verdichtet, kompakte Spaltenbreiten ('w-px') für enge Abstände zwischen Rang/Alias/Geburt/Eintritt gesetzt, 'Akten' auf ein festes 3-Spalten-Raster (Kreise/Symbole exakt untereinander) umgestellt und Bearbeitungsspalte direkt linksbündig an 'Akten' gerückt.
 // [2026-12-10] [16:50] - UX-IMPROVEMENT: Bei aktiver Ranglisten-Sortierung steht der Rangplatz direkt vor dem Namen (sofort auf dem Smartphone sichtbar, hintere 'Rang'-Spalte dann ohne Dopplung ausgeblendet); Admin-Indikatoren (App-Login, DSGVO-Papier, Jugendschutz) in eigene Spalte 'Akten' vor den Bearbeiten-Stift verschoben und 'NAME'-Kopf wieder kompakt gehalten.
 // [2026-12-10] [16:31] - UX-IMPROVEMENT: Im Tabellenkopf-Badge bei aktiver Ranglisten-Sortierung wird die aktuell gültige Halbserie kompakt mit angezeigt (z. B. 'Rangliste · VR 26/27').
@@ -33,11 +34,12 @@
 // 2026-05-14 14:30 - FEATURE: 3-Stufen App-Zugangs-Indikator (Grau/Gelb/Grün) basierend auf nativem Gast-Login integriert
 // src/features/Users/tabs/MitgliederTab.tsx
 import React, { useState, useMemo, useEffect } from 'react';
-import { ArrowUpDown, ArrowUp, ArrowDown, Cake, Edit2, Trash2, Filter, Search, X, Printer, FileDown, Eye, EyeOff, Phone, Users, ShieldAlert, FileSignature, MapPin } from 'lucide-react';
+import { ArrowUpDown, ArrowUp, ArrowDown, Cake, Edit2, Trash2, Filter, Search, X, Printer, FileDown, Eye, EyeOff, Phone, MessageCircle, Users, ShieldAlert, FileSignature, MapPin } from 'lucide-react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { Helper } from '../../../core/types/models';
 import { EditableCell } from '../components/EditableCell';
 import { QuickAddHelperRow } from '../components/QuickAddHelperRow';
+import { toWhatsappUrl } from '../../Shared/utils/textUtils';
 import {
   compareHelpersByRank,
   getClubActivePeriods,
@@ -842,11 +844,21 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                   
                   <td className="px-2 py-1.5 whitespace-nowrap w-px">
                     <div className="flex items-center gap-1.5">
-                      {h.telefon && (
-                        <a href={`tel:${h.telefon}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm shrink-0" title="Anrufen">
-                          <Phone className="w-3.5 h-3.5" />
-                        </a>
-                      )}
+                      {h.telefon && (() => {
+                        const waUrl = toWhatsappUrl(h.telefon);
+                        return (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <a href={`tel:${h.telefon}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm" title="Anrufen">
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                            {waUrl && (
+                              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-600 bg-emerald-50 p-1.5 rounded-full hover:bg-emerald-100 transition-colors shadow-sm" title="WhatsApp schreiben">
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <EditableCell value={h.telefon || ''} type="tel" onSave={val => handleInlineUpdateHelper(h, 'telefon', val)} disabled={!canManageMitglieder} className="font-mono text-gray-700" placeholder="--" />
                     </div>
                   </td>
@@ -891,11 +903,21 @@ export const MitgliederTab: React.FC<MitgliederTabProps> = ({ openHelperEditor, 
                     <>
                       <td className="px-2 py-1.5 whitespace-nowrap w-px">
                         <div className="flex items-center gap-1.5">
-                          {h.telefonEltern && (
-                            <a href={`tel:${h.telefonEltern}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm shrink-0" title="Anrufen">
-                              <Phone className="w-3.5 h-3.5" />
-                            </a>
-                          )}
+                          {h.telefonEltern && (() => {
+                            const waUrl = toWhatsappUrl(h.telefonEltern);
+                            return (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <a href={`tel:${h.telefonEltern}`} className="text-blue-600 bg-blue-50 p-1.5 rounded-full hover:bg-blue-100 transition-colors shadow-sm" title="Anrufen">
+                                  <Phone className="w-3.5 h-3.5" />
+                                </a>
+                                {waUrl && (
+                                  <a href={waUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-600 bg-emerald-50 p-1.5 rounded-full hover:bg-emerald-100 transition-colors shadow-sm" title="WhatsApp schreiben">
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            );
+                          })()}
                           <EditableCell value={h.telefonEltern || ''} type="tel" onSave={val => handleInlineUpdateHelper(h, 'telefonEltern', val)} disabled={!canManageMitglieder} className="font-mono text-gray-700" placeholder="--" />
                         </div>
                       </td>

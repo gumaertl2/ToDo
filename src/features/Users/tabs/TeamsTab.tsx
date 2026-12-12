@@ -1,3 +1,4 @@
+// [2026-12-12] [10:12] - UX-FIX: Stammspieler-Änderungen ('⭐') direkt im Teams-Tab wirken nun auch sofort auf bereits angelegte offene Zukunftsspiele ('match_lineups' per Smart-Sync unter Beachtung von 'WEG'-Meldungen und Sperrfristen), während vergangene und versiegelte Spiele unverändert eingefroren bleiben.
 // [2026-12-10] [16:49] - UX-CLEANUP: Doppeltes 'Aktuell: ...'-Schild neben dem Sortier-Umschalter entfernt (aktive Halbserie steht nun einmalig im Haupt-Header von 'UsersView.tsx'); Ranglistenplatz vor dem Spielernamen auf den Team-Kacheln bleibt erhalten.
 // [2026-12-10] [16:31] - UX-IMPROVEMENT: Bei aktiver Sortierung 'Nach Rangliste' wird in allen Wettkampf-Mannschaften der Ranglistenplatz vor dem Spielernamen angezeigt; zudem steht neben dem Sortier-Umschalter transparent, welche Halbserien-Rangliste aktuell aktiv ist.
 // [2026-12-10] [08:46] - FEATURE: Kachel-Button unterscheidet automatisch zwischen Winter-Rundenwechsel ('Rückrunde') und Sommer-Saisonstart ('Neue Saison starten' bei neuer 'Vorrunde').
@@ -21,9 +22,10 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useClubStore } from '../../../store/useClubStore';
 import { Edit2, Trash2, Users, User, Star, Shield, Calendar, Award, ArrowDownAZ, RefreshCw } from 'lucide-react';
-import type { Team } from '../../../core/types/models';
+import type { MatchLineup, Team } from '../../../core/types/models';
 import { MatchLineupMatrixModal } from '../components/MatchLineupMatrixModal';
 import { TeamRoundTransitionModal } from '../components/TeamRoundTransitionModal';
+import { generateStableEventId } from '../hooks/useMatchLineupMatrix';
 import {
   LEGACY_INITIAL_PERIOD,
   compareHelpersByRank,
@@ -41,7 +43,17 @@ interface TeamsTabProps {
 }
 
 export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMitglieder }) => {
-  const { teams, helpers, calendarSubscriptions, deleteTeam, updateTeam, setFocusedHelperId, user } = useClubStore();
+  const {
+    teams,
+    helpers,
+    calendarSubscriptions,
+    matchLineups,
+    deleteTeam,
+    updateTeam,
+    saveMatchLineupsBulk,
+    setFocusedHelperId,
+    user
+  } = useClubStore();
   
   // --- DEEP LINKING STATE ---
   const [searchParams, setSearchParams] = useSearchParams();
@@ -115,9 +127,85 @@ export const TeamsTab: React.FC<TeamsTabProps> = ({ openTeamEditor, canManageMit
 
   const toggleDefaultLineup = async (team: Team, helperId: string) => {
     const current = team.defaultLineupHelperIds || [];
-    const updated = current.includes(helperId)
-      ? current.filter(id => id !== helperId)
-      : [...current, helperId];
+    const isAdding = !current.includes(helperId);
+    const updated = isAdding
+      ? [...current, helperId]
+      : current.filter(id => id !== helperId);
+
+    const linkedSub = calendarSubscriptions.find(sub => sub.reminderRecipientTeamIds?.includes(team.id));
+    if (linkedSub?.cachedEvents?.length) {
+      const now = Date.now();
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const leadDays = team.lineupFreezeLeadDays !== undefined ? team.lineupFreezeLeadDays : 7;
+      const lineupsById = new Map<string, MatchLineup>();
+      matchLineups.forEach(m => lineupsById.set(m.id, m));
+
+      const lineupWrites: MatchLineup[] = [];
+
+      linkedSub.cachedEvents.forEach(ev => {
+        const safeId = generateStableEventId(team.id, ev);
+        const existing = lineupsById.get(safeId);
+        const daysUntil = (ev.startTime - now) / msPerDay;
+        const isAutoFrozen = leadDays > 0 && daysUntil <= leadDays && daysUntil >= -1;
+        const isFrozen = ev.startTime < now || isAutoFrozen || existing?.isLocked === true;
+
+        if (isFrozen) {
+          // Vergangene oder bereits gesperrte Spiele ohne eigene Akte vorab mit dem alten Stamm einfrieren
+          if (!existing) {
+            lineupWrites.push({
+              id: safeId,
+              schemaVersion: '1.0',
+              teamId: team.id,
+              lineupHelperIds: [...current],
+              availabilities: {},
+              isSetByMF: {},
+              betreuerHelperIds: [],
+              fahrerHelperIds: [],
+              updatedAt: now
+            });
+          }
+          return;
+        }
+
+        // Offenes zukünftiges Spiel mit bereits vorhandener Einzel-Akte direkt nachführen
+        if (existing) {
+          const avails = existing.availabilities ?? {};
+          let nextIds = existing.lineupHelperIds;
+
+          if (isAdding) {
+            if (avails[helperId] !== 'UNAVAILABLE' && !existing.lineupHelperIds.includes(helperId)) {
+              nextIds = [...existing.lineupHelperIds, helperId];
+            }
+          } else if (existing.lineupHelperIds.includes(helperId)) {
+            nextIds = existing.lineupHelperIds.filter(id => id !== helperId);
+          }
+
+          if (nextIds !== existing.lineupHelperIds) {
+            lineupWrites.push({
+              ...existing,
+              id: safeId,
+              schemaVersion: existing.schemaVersion || '1.0',
+              teamId: team.id,
+              lineupHelperIds: nextIds,
+              availabilities: avails,
+              isSetByMF: existing.isSetByMF ?? {},
+              betreuerHelperIds: existing.betreuerHelperIds ?? [],
+              fahrerHelperIds: existing.fahrerHelperIds ?? [],
+              updatedAt: now
+            });
+          }
+        }
+      });
+
+      if (lineupWrites.length > 0) {
+        const bulkRes = await saveMatchLineupsBulk(lineupWrites);
+        if (!bulkRes.success) {
+          alert(`Fehler beim Aktualisieren offener Spiele:\n${bulkRes.error?.message || 'Unbekannter Fehler'}`);
+          return;
+        }
+      }
+    }
+
     await updateTeam({ ...team, defaultLineupHelperIds: updated });
   };
 
