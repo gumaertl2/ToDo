@@ -1,7 +1,8 @@
+// [2026-12-12] [13:05] - UX-FEATURE: Button 'Kopieren' für WhatsApp-formatierte Rückmelde-Reports (inkl. Terminname, 'Noch gar nicht beteiligt' & Antwort-Optionen in der gewählten Sortierung) ergänzt.
 // [2026-12-12] [12:58] - FEATURE: Rückmelde-Statistik für Admins ('manageMitglieder') in Termin-Umfragen – Zähler nach Aktiv/Jugend/Passiv, aufklappbare Detailansicht je Antwort-Option + 'Noch gar nicht beteiligt', Sortierung nach Name oder Rangliste sowie Direkt-Kontakt ('📞' & WhatsApp).
 // src/features/Events/components/EventPollStatsPanel.tsx
 import React, { useMemo, useState } from 'react';
-import { Award, ArrowDownAZ, BarChart3, ChevronDown, ChevronUp, MessageCircle, Phone, Users, X } from 'lucide-react';
+import { Award, ArrowDownAZ, BarChart3, Check, ChevronDown, ChevronUp, Copy, MessageCircle, Phone, Users, X } from 'lucide-react';
 import type { EventPollResponse, Helper, PollConfig } from '../../../core/types/models';
 import { toWhatsappUrl } from '../../Shared/utils/textUtils';
 import {
@@ -16,6 +17,7 @@ interface EventPollStatsPanelProps {
   helpers: Helper[];
   responses: EventPollResponse[];
   pollConfig: PollConfig;
+  eventTitle?: string;
 }
 
 const CATEGORY_META: {
@@ -47,10 +49,12 @@ const CATEGORY_META: {
 export const EventPollStatsPanel: React.FC<EventPollStatsPanelProps> = ({
   helpers,
   responses,
-  pollConfig
+  pollConfig,
+  eventTitle
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<MemberCategoryKey | null>(null);
   const [sortMode, setSortMode] = useState<'name' | 'rank'>('name');
+  const [copiedReport, setCopiedReport] = useState(false);
 
   const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
 
@@ -191,6 +195,66 @@ export const EventPollStatsPanel: React.FC<EventPollStatsPanelProps> = ({
     );
   };
 
+  const formatMemberLine = (h: Helper, category: MemberCategoryKey, comment?: string): string => {
+    let rankPrefix = '';
+    if (sortMode === 'rank') {
+      const adultRank = category !== 'JUGEND' ? getHelperRank(h, 'ADULT', activePeriods.adultPeriod) : undefined;
+      const youthRank = getHelperRank(h, 'YOUTH', activePeriods.youthPeriod);
+      if (adultRank) rankPrefix = `${adultRank} `;
+      else if (youthRank) rankPrefix = `${category === 'JUGEND' ? youthRank : `J ${youthRank}`} `;
+    }
+    const commentSuffix = comment?.trim() ? ` („${comment.trim()}“)` : '';
+    return `• ${rankPrefix}${h.name}${commentSuffix}`;
+  };
+
+  const handleCopyReport = async () => {
+    if (!selectedCategory || !detailData) return;
+    const catLabel = CATEGORY_META.find(c => c.key === selectedCategory)?.label || selectedCategory;
+    const headerTitle = eventTitle?.trim() ? `${eventTitle.trim()} – ` : '';
+    const lines: string[] = [
+      `📊 *${headerTitle}${catLabel} (${detailData.respondedCount}/${detailData.totalCount} zurückgemeldet)*`,
+      ''
+    ];
+
+    lines.push(`⏳ *Noch gar nicht beteiligt (${detailData.pendingSorted.length}):*`);
+    if (detailData.pendingSorted.length === 0) {
+      lines.push('• Alle haben bereits abgestimmt.');
+    } else {
+      detailData.pendingSorted.forEach(h => {
+        lines.push(formatMemberLine(h, selectedCategory));
+      });
+    }
+
+    detailData.optionGroups.forEach(({ option, entries }) => {
+      lines.push('');
+      lines.push(`✅ *${option.text} (${entries.length}):*`);
+      if (entries.length === 0) {
+        lines.push('• Keine Meldung');
+      } else {
+        entries.forEach(({ helper, comment }) => {
+          lines.push(formatMemberLine(helper, selectedCategory, comment));
+        });
+      }
+    });
+
+    if (detailData.commentOnlyEntries.length > 0) {
+      lines.push('');
+      lines.push(`💬 *Nur Kommentar (${detailData.commentOnlyEntries.length}):*`);
+      detailData.commentOnlyEntries.forEach(({ helper, comment }) => {
+        lines.push(formatMemberLine(helper, selectedCategory, comment));
+      });
+    }
+
+    const reportText = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(reportText);
+      setCopiedReport(true);
+      setTimeout(() => setCopiedReport(false), 2000);
+    } catch {
+      alert('Kopieren in die Zwischenablage fehlgeschlagen.');
+    }
+  };
+
   return (
     <div className="pt-3 border-t border-indigo-100/80 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -259,6 +323,20 @@ export const EventPollStatsPanel: React.FC<EventPollStatsPanelProps> = ({
                   <span>Rangliste</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={handleCopyReport}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                  copiedReport
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100/70'
+                }`}
+                title="Auswertung dieser Kategorie für WhatsApp in die Zwischenablage kopieren"
+              >
+                {copiedReport ? <Check className="w-3 h-3 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
+                <span>{copiedReport ? 'Kopiert' : 'Kopieren'}</span>
+              </button>
 
               <button
                 type="button"

@@ -400,7 +400,7 @@ Die App ist streng nach dem Grundsatz *Privacy by Design* und den Vorgaben der e
   * `components/CalendarMonthGridView.tsx` (Rollierendes 5-Wochen-Monatsgitter mit durchgehenden Mehrtages-Balken für Ferien, 1-Tages-Feiertags-Korrektur, Einsatz-Highlighting und `🏠`/`🚗`-Badges).
   * `components/CalendarListView.tsx` (Listen- & Agenda-Ansicht für Termine/Dienste inkl. Admin-Cockpit, SmartLogistics, Einsatz-Highlighting und LocalStorage-Persistenz).
   * `components/CalendarAgendaView.tsx` (Eigenständiger Spielplan im Karten-Look mit Sticky-Toolbar-Filter, Einsatz-Highlighting und LocalStorage-Persistenz).
-  * `components/EventPollWidget.tsx` (Live-Abstimmungen in Terminen und Agenden) & `components/EventPollStatsPanel.tsx` (Admin-Rückmelde-Statistik nach Aktiv/Jugend/Passiv inkl. „Noch gar nicht beteiligt“, Antwort-Optionen, Name-/Ranglisten-Sortierung & Direkt-Kontakt).
+  * `components/EventPollWidget.tsx` (Live-Abstimmungen in Terminen und Agenden) & `components/EventPollStatsPanel.tsx` (Admin-Rückmelde-Statistik nach Aktiv/Jugend/Passiv inkl. „Noch gar nicht beteiligt“, Antwort-Optionen, Name-/Ranglisten-Sortierung, Direkt-Kontakt & WhatsApp-Zwischenablage-Export).
   * `EventDetailView.tsx`, `ProtocolEditor.tsx`, `EventsView.tsx`, `EventAgendaList.tsx` (1-Zeilen-Toolbar mit Smart-Search & `[ S | M | X ]`), `EventDetailHeader.tsx` (einklappbarer Header), `EventTemplateSidebar.tsx`, `PublicCalendarEmbed.tsx`.
   * Modals in `src/features/Events/`: `CalendarBulkEventModal.tsx`, `CalendarEventFormModal.tsx`, `CalendarExportModal.tsx`, `CalendarIcsDetailModal.tsx`, `CalendarSubscriptionModal.tsx`, `EventFormModal.tsx`.
   * `hooks/useCalendarEvents.ts` (Daten-Mapping & persönliche Einsatz-Erkennung `isMyAssignment` / `myAssignmentIcons`).

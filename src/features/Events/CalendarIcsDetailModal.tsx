@@ -1,3 +1,4 @@
+// [2026-12-12] [13:05] - UX-IMPROVEMENT: Termin-Titel ('eventTitle') an 'EventPollWidget' durchgereicht (für den WhatsApp-Zwischenablage-Export der Rückmeldestatistik).
 // [2026-12-09] [15:52] - REFACTOR: Kader-Sortierung und Ranglisten-Button nutzen einheitlich die vereinsweit aktive Rangliste ('getClubActivePeriods') ohne Spieltags-Periodenauflösung.
 // [2026-12-09] [11:23] - FEATURE: Kader-Sortierung und Ranglisten-Button nutzen automatisch die zum jeweiligen Spiel gehörende Halbserien-Rangliste (z. B. 'Vorrunde 26/27' vs. 'Rückrunde 26/27').
 // [2026-11-25] - FEATURE: Kader-Anzeige nach Team-Rangliste sortiert sowie direkter Button zum Öffnen der kompletten In-App-Rangliste (RankingOverviewModal) ergänzt.
@@ -595,7 +596,8 @@ export const CalendarIcsDetailModal: React.FC<Props> = ({
             {event.sourceEvent?.pollConfig?.isActive && (
               <EventPollWidget 
                 eventId={event.sourceEvent.id} 
-                pollConfig={event.sourceEvent.pollConfig} 
+                pollConfig={event.sourceEvent.pollConfig}
+                eventTitle={event.title}
               />
             )}
             

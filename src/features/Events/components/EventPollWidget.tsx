@@ -13,9 +13,10 @@ import { EventPollStatsPanel } from './EventPollStatsPanel';
 interface EventPollWidgetProps {
   eventId: string;
   pollConfig: PollConfig;
+  eventTitle?: string;
 }
 
-export const EventPollWidget: React.FC<EventPollWidgetProps> = ({ eventId, pollConfig }) => {
+export const EventPollWidget: React.FC<EventPollWidgetProps> = ({ eventId, pollConfig, eventTitle }) => {
   const {
     user,
     roleProfiles,
@@ -263,6 +264,7 @@ export const EventPollWidget: React.FC<EventPollWidgetProps> = ({ eventId, pollC
             helpers={helpers}
             responses={responses}
             pollConfig={pollConfig}
+            eventTitle={eventTitle}
           />
         )}
       </div>
