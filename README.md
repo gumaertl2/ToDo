@@ -1,3 +1,4 @@
+// [2026-12-12] [12:59] - MASTER SYNC: Rückmelde-Statistik für Admins (`EventPollStatsPanel.tsx` in `EventPollWidget.tsx` mit Zählern nach Aktiv/Jugend/Passiv, Option-Gruppierung + „Noch gar nicht beteiligt“, Name/Rangliste-Sortierung & Direkt-Kontakt) dokumentiert.
 // [2026-12-12] [10:22] - MASTER SYNC: Direkte Kontakt-Buttons (`📞` & WhatsApp) in `MitgliederTab.tsx` und `RankingViewTable.tsx` sowie Klick-Sprung auf Spielernamen in der Rangliste direkt in die markierte Mitglieder-Zeile (`RankingOverviewModal.tsx` / `toWhatsappUrl` in `textUtils.tsx`) dokumentiert.
 // [2026-12-12] [10:12] - MASTER SYNC: Direkte Synchronisation von `⭐ Stamm`-Änderungen in `TeamsTab.tsx` auf alle offenen, unversiegelten Zukunftsspiele (`match_lineups` unter Schutz vergangener/gesperrter Spiele & `WEG`-Meldungen) dokumentiert.
 // [2026-12-10] [16:22] - MASTER SYNC: Vollständige Trennung von Geschäftslogik und UI im Ranglisten-Modul (`useRankingPeriodsAndImport.ts`, `useRankingInlineEditor.ts` & `RankingViewToolbar.tsx` in `components/ranking/` ergänzt; `RankingOverviewModal.tsx` auf reine Modal-Hülle reduziert).
@@ -399,7 +400,7 @@ Die App ist streng nach dem Grundsatz *Privacy by Design* und den Vorgaben der e
   * `components/CalendarMonthGridView.tsx` (Rollierendes 5-Wochen-Monatsgitter mit durchgehenden Mehrtages-Balken für Ferien, 1-Tages-Feiertags-Korrektur, Einsatz-Highlighting und `🏠`/`🚗`-Badges).
   * `components/CalendarListView.tsx` (Listen- & Agenda-Ansicht für Termine/Dienste inkl. Admin-Cockpit, SmartLogistics, Einsatz-Highlighting und LocalStorage-Persistenz).
   * `components/CalendarAgendaView.tsx` (Eigenständiger Spielplan im Karten-Look mit Sticky-Toolbar-Filter, Einsatz-Highlighting und LocalStorage-Persistenz).
-  * `components/EventPollWidget.tsx` (Live-Abstimmungen in Terminen und Agenden).
+  * `components/EventPollWidget.tsx` (Live-Abstimmungen in Terminen und Agenden) & `components/EventPollStatsPanel.tsx` (Admin-Rückmelde-Statistik nach Aktiv/Jugend/Passiv inkl. „Noch gar nicht beteiligt“, Antwort-Optionen, Name-/Ranglisten-Sortierung & Direkt-Kontakt).
   * `EventDetailView.tsx`, `ProtocolEditor.tsx`, `EventsView.tsx`, `EventAgendaList.tsx` (1-Zeilen-Toolbar mit Smart-Search & `[ S | M | X ]`), `EventDetailHeader.tsx` (einklappbarer Header), `EventTemplateSidebar.tsx`, `PublicCalendarEmbed.tsx`.
   * Modals in `src/features/Events/`: `CalendarBulkEventModal.tsx`, `CalendarEventFormModal.tsx`, `CalendarExportModal.tsx`, `CalendarIcsDetailModal.tsx`, `CalendarSubscriptionModal.tsx`, `EventFormModal.tsx`.
   * `hooks/useCalendarEvents.ts` (Daten-Mapping & persönliche Einsatz-Erkennung `isMyAssignment` / `myAssignmentIcons`).

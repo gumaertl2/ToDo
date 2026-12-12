@@ -1,3 +1,4 @@
+// [2026-12-12] [12:59] - FEATURE: Admin-Rückmeldestatistik ('EventPollStatsPanel', exklusiv für Nutzer mit 'manageMitglieder'-Recht) unterhalb der Umfrage integriert.
 // [2026-10-08] - UX-FEATURE: Kompletter Mobile-First Umbau auf "Inline-Akkordeon". Abstimmzeile und Ergebnisse verschmelzen. Links abstimmen, rechts Pfeil zum Aufklappen der Namen/Kommentare direkt unter der Option. Keine separate Ergebnisliste mehr nötig.
 // [2026-10-08] - SEC-FIX: Strikte Auswertung des 'result.success' von savePollResponse hinzugefügt. Zeigt nun ein klares alert() bei Firebase-Fehlern (z.B. fehlende Rules).
 // [2026-10-08] - BUGFIX: Safe-Navigation-Operatoren (?.) und Array-Fallbacks (|| []) hinzugefügt, um Abstürze bei fehlenden/unvollständigen Datenstrukturen zu verhindern.
@@ -7,6 +8,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useClubStore } from '../../../store/useClubStore';
 import type { PollConfig } from '../../../core/types/models';
 import { CheckCircle2, Circle, CheckSquare, Square, MessageSquare, Send, User, AlertCircle, ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
+import { EventPollStatsPanel } from './EventPollStatsPanel';
 
 interface EventPollWidgetProps {
   eventId: string;
@@ -16,12 +18,22 @@ interface EventPollWidgetProps {
 export const EventPollWidget: React.FC<EventPollWidgetProps> = ({ eventId, pollConfig }) => {
   const {
     user,
+    roleProfiles,
     helpers,
     pollResponsesByEvent,
     subscribeToEventPoll,
     unsubscribeFromEventPoll,
     savePollResponse
   } = useClubStore();
+
+  const canManageMitglieder = useMemo(() => {
+    const profile = roleProfiles.find(p => p.id === user?.roleProfileId);
+    return !!(
+      user?.permissions?.manageMitglieder ||
+      profile?.permissions?.manageMitglieder ||
+      profile?.id === 'pro-admin'
+    );
+  }, [user, roleProfiles]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [comment, setComment] = useState('');
@@ -244,6 +256,14 @@ export const EventPollWidget: React.FC<EventPollWidgetProps> = ({ eventId, pollC
               )}
             </div>
           </>
+        )}
+
+        {canManageMitglieder && (
+          <EventPollStatsPanel
+            helpers={helpers}
+            responses={responses}
+            pollConfig={pollConfig}
+          />
         )}
       </div>
     </div>
