@@ -1,4 +1,5 @@
 // src/features/Sudoku/utils/scoreEvaluator.ts
+// [2026-12-15] - FEATURE: Hall-of-Fame-Sperre im Üben-Modus, sobald Lern-Coach, Fehler oder Hilfen genutzt wurden.
 // [2026-10-24] - FEATURE: 2-Klassen-Wertung ('Ohne Hilfe schlägt immer Mit Hilfe') in die Rang- und Medaillen-Berechnung integriert.
 // [2026-10-23] - BUGFIX: Null-Safing für optionales 'timeInSeconds' im ArcadeScore hinzugefügt, um Build-Fehler zu beheben.
 // [2026-10-23] - FEATURE: Logik-Engine für Sudoku Gamification (Rang-Berechnung & Motivations-Sprüche).
@@ -24,7 +25,8 @@ export const evaluateScore = (
   hasUsedPause: boolean,
   allScores: ArcadeScore[],
   hintCount: number = 0,
-  rescueCount: number = 0
+  rescueCount: number = 0,
+  coachCount: number = 0
 ): EvaluationResult => {
   const currentUsedHelp = hintCount > 0 || rescueCount > 0;
 
@@ -84,12 +86,20 @@ export const evaluateScore = (
   if (hasUsedPause) {
     message = 'Du hast pausiert. Ohne Pause wärst du auf Platz ' + rank + ' gelandet!';
   } else if (gameMode === 'practice') {
-    if (rank <= 10) {
+    const isPurePracticeRun = coachCount === 0 && penaltySeconds === 0 && !currentUsedHelp;
+    if (!isPurePracticeRun) {
+      canRetroactivelySave = false;
+      if (coachCount > 0) {
+        message = `Sauber gelöst mit dem Lern-Coach (${coachCount}×)! Übungsrunden mit Coach bleiben privat und werden nicht in die Hall of Fame gewertet.`;
+      } else {
+        message = 'Gutes Training! Da in dieser Übungsrunde Fehler oder Hilfen aufgetreten sind, bleibt sie eine reine Trainingswertung ohne Hall-of-Fame-Eintrag.';
+      }
+    } else if (rank <= 10) {
       canRetroactivelySave = true;
       if (rank <= 3) {
-        message = `Undercover unterwegs? Deine 'Trainingsrunde' war so stark wie ein echtes Punktspiel und reicht direkt für Platz ${rank}! Sollen wir das offiziell werten?`;
+        message = `Undercover unterwegs? Deine 'Trainingsrunde' war komplett fehlerfrei sowie ohne Coach und reicht direkt für Platz ${rank}! Sollen wir das offiziell werten?`;
       } else {
-        message = `Trainingsweltmeister! Diese Zeit bringt dich auf Anhieb in die Top 10 (Platz ${rank}). Sollen wir das Ergebnis in die Hall of Fame eintragen?`;
+        message = `Trainingsweltmeister! Komplett fehlerfrei und ohne Coach reicht diese Zeit auf Anhieb für Platz ${rank}. Sollen wir das Ergebnis in die Hall of Fame eintragen?`;
       }
     } else {
       message = `Gutes Training! Für die Top 10 musst du allerdings noch etwas schneller werden. Platz ${rank} wäre es aktuell.`;

@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuWinScreen.tsx
+// [2026-12-15] - FEATURE: Anzeige für Lern-Coach-Einsätze (coachCount) auf dem Gewinnbildschirm ergänzt.
 // [2026-10-24] - FEATURE: 'rescueCount' (Rettungsring-Einsätze) in der Strafzeit-Zusammenfassung auf dem Gewinnbildschirm ergänzt.
 // [2026-10-23] - BUGFIX: 'gameMode' restlos aus dem SudokuWinScreenProps Interface entfernt, um TS2741 Fehler zu beheben.
 import React, { useState } from 'react';
@@ -11,6 +12,7 @@ interface SudokuWinScreenProps {
   errorCount: number;
   hintCount: number;
   rescueCount: number;
+  coachCount?: number;
   hasUsedPause: boolean;
   evaluation: EvaluationResult;
   onClose: () => void;
@@ -23,6 +25,7 @@ export const SudokuWinScreen: React.FC<SudokuWinScreenProps> = ({
   errorCount,
   hintCount,
   rescueCount,
+  coachCount = 0,
   hasUsedPause,
   evaluation,
   onClose,
@@ -52,7 +55,11 @@ export const SudokuWinScreen: React.FC<SudokuWinScreenProps> = ({
         <p className="text-3xl font-mono font-bold">{formatTime(timer)}</p>
         {penaltySeconds > 0 ? (
           <p className="text-[10px] uppercase tracking-widest text-emerald-200 mt-1 font-bold">
-            Inkl. {penaltySeconds}s Strafe ({errorCount} ❌, {rescueCount} 🛟, {hintCount} 💡)
+            Inkl. {penaltySeconds}s Strafe ({errorCount} ❌, {rescueCount} 🛟, {hintCount} 💡{coachCount > 0 ? `, ${coachCount} 🎓` : ''})
+          </p>
+        ) : coachCount > 0 ? (
+          <p className="text-[10px] uppercase tracking-widest text-emerald-200 mt-1 font-bold">
+            🎓 Mit Lern-Coach gelöst ({coachCount}×) – reine Übungsrunde
           </p>
         ) : (
           <p className="text-[10px] uppercase tracking-widest text-emerald-200 mt-1 font-bold">

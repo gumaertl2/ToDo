@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuView.tsx
+// [2026-12-15] - FEATURE: Coach-Einsatz (coachCount) an Auswertung, WinScreen & Hall-of-Fame-Sperre angebunden.
 // [2026-12-15] - FEATURE: Interaktiver '🎓 Lern-Coach' im Üben-Modus (7 Lösungsstrategien mit Brett-Markierung, Erklärung & 1-Klick-Übernahme) integriert.
 // [2026-11-06] - FEATURE: 'deleteSudokuScore' an SudokuLeaderboard übergeben, damit jeder Spieler seine eigenen Ranglisten-Einträge löschen kann.
 // [2026-10-25] - UX-FIX (iPadOS 26 vs. iPhone): 36px Top-Spacer ('hidden sm:block sm:h-9') ausschließlich ab Tablet-Größe (sm:) über die Kopfzeile gesetzt. Auf dem iPad rutscht die Kopfzeile damit komplett unter den 36px-Milchglas-Streifen der 🔴🟡🟢-Fensterampel (100% scharf), während auf dem iPhone (<640px) kein einziger Pixel Platz verloren geht.
@@ -106,7 +107,8 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
           game.hasUsedPause,
           sudokuScores,
           game.hintCount,
-          game.rescueCount
+          game.rescueCount,
+          game.coachCount
         );
         setEvaluation(result);
 
@@ -136,6 +138,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
     game.errorCount,
     game.hintCount,
     game.rescueCount,
+    game.coachCount,
     gameMode,
     game.hasUsedPause,
     sudokuScores,
@@ -145,7 +148,15 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   ]);
 
   const handleRetroactiveSave = () => {
-    if (user && gameMode === 'practice' && !game.hasUsedPause) {
+    if (
+      user &&
+      gameMode === 'practice' &&
+      !game.hasUsedPause &&
+      game.coachCount === 0 &&
+      game.errorCount === 0 &&
+      game.hintCount === 0 &&
+      game.rescueCount === 0
+    ) {
       saveSudokuScore({
         userId: user.id,
         userName: user.name,
@@ -279,6 +290,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
     }
     const step = findNextLearningStep(game.board, coachEliminations);
     setCoachStep(step);
+    if (step) {
+      game.markCoachUsed();
+    }
     if (step && step.targetIndex >= 0) {
       game.handleSelectCell(step.targetIndex);
     }
@@ -570,6 +584,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 errorCount={game.errorCount}
                 hintCount={game.hintCount}
                 rescueCount={game.rescueCount}
+                coachCount={game.coachCount}
                 hasUsedPause={game.hasUsedPause}
                 evaluation={evaluation}
                 onClose={() => setView('lobby')}

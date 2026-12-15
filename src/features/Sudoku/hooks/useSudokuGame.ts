@@ -1,4 +1,5 @@
 // src/features/Sudoku/hooks/useSudokuGame.ts
+// [2026-12-15] - FEATURE: Sofortige Lösungsfehler-Prüfung im 'practice'-Modus (+60s im Hintergrund) sowie persistentes 'coachCount'-Tracking für faire Hall-of-Fame-Sperre ergänzt.
 // [2026-12-15] - FEATURE: Lern-Coach-Helfer (applyCoachValue, applyCoachEliminations) für den Üben-Modus ergänzt.
 // [2026-11-06] - UX-FIX: Nach Zahleneingabe und beim Antippen ausgefüllter Zellen bleibt selectedCell erhalten, damit '🗑️ Löschen' jederzeit aktiv ist, während activeHighlightNumber Fehleingaben über die gelbe Zahlenleiste verhindert.
 // [2026-11-05] - UX-FIX: Strikte Trennung zwischen Gelb-Suchmodus (activeHighlightNumber) und Zahleneingabe (selectedCell), um versehentliche Fehleingaben beim Zahlen-Nachschauen zu verhindern.
@@ -40,6 +41,7 @@ export interface SavedSudokuGame {
   errorCount: number;
   hintCount: number;
   rescueCount: number;
+  coachCount?: number;
   activeRowMemos: number[];
   activeColMemos: number[];
   savedAt: number;
@@ -95,6 +97,7 @@ export const useSudokuGame = () => {
   const [errorCount, setErrorCount] = useState<number>(0);
   const [hintCount, setHintCount] = useState<number>(0);
   const [rescueCount, setRescueCount] = useState<number>(0);
+  const [coachCount, setCoachCount] = useState<number>(0);
   const [isNotesMode, setIsNotesMode] = useState<boolean>(false);
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
   const [activeHighlightNumber, setActiveHighlightNumber] = useState<number | null>(null);
@@ -129,6 +132,7 @@ export const useSudokuGame = () => {
         errorCount,
         hintCount,
         rescueCount,
+        coachCount,
         activeRowMemos,
         activeColMemos,
         savedAt: Date.now()
@@ -198,6 +202,7 @@ export const useSudokuGame = () => {
     setErrorCount(saved.errorCount || 0);
     setHintCount(saved.hintCount || 0);
     setRescueCount(saved.rescueCount || 0);
+    setCoachCount(saved.coachCount || 0);
     setActiveRowMemos(saved.activeRowMemos || []);
     setActiveColMemos(saved.activeColMemos || []);
     setHasUsedPause(false);
@@ -227,13 +232,21 @@ export const useSudokuGame = () => {
   const getCol = (index: number) => index % 9;
   const getBlock = (row: number, col: number) => Math.floor(row / 3) * 3 + Math.floor(col / 3);
 
-  const calculateConflicts = (currentBoard: CellData[]): { newBoard: CellData[]; hasNewConflicts: boolean } => {
+  const calculateConflicts = (
+    currentBoard: CellData[],
+    mode: SudokuGameMode = savedGameMode
+  ): { newBoard: CellData[]; hasNewConflicts: boolean } => {
     let hasNewConflicts = false;
     const newBoard = currentBoard.map(c => ({ ...c, isConflict: false }));
     
     for (let i = 0; i < 81; i++) {
       const cell = newBoard[i];
       if (!cell.value) continue;
+
+      if (mode === 'practice' && !cell.isFixed && cell.value !== cell.solution) {
+        cell.isConflict = true;
+        hasNewConflicts = true;
+      }
       
       for (let j = i + 1; j < 81; j++) {
         const other = newBoard[j];
@@ -291,6 +304,7 @@ export const useSudokuGame = () => {
     setErrorCount(0);
     setHintCount(0);
     setRescueCount(0);
+    setCoachCount(0);
     setHasUsedPause(false);
     setIsNotesMode(false);
     setSelectedCell(null);
@@ -320,10 +334,10 @@ export const useSudokuGame = () => {
       return c;
     });
     if (changed) {
-      return calculateConflicts(nextBoard).newBoard;
+      return calculateConflicts(nextBoard, savedGameMode).newBoard;
     }
     return currentBoard;
-  }, []);
+  }, [savedGameMode]);
 
   const handleSelectCell = useCallback((index: number | null) => {
     let currentBoard = board;
@@ -393,14 +407,14 @@ export const useSudokuGame = () => {
         pairNotes: newPairNotes,
         value: null
       };
-      const evaluated = calculateConflicts(newBoard);
+      const evaluated = calculateConflicts(newBoard, savedGameMode);
       newBoard = evaluated.newBoard;
       setActiveHighlightNumber(null);
     } else {
       if (cell.value !== num) {
         newBoard[selectedCell] = { ...cell, value: num, notes: [], pairNotes: [] };
 
-        const evaluated = calculateConflicts(newBoard);
+        const evaluated = calculateConflicts(newBoard, savedGameMode);
         newBoard = evaluated.newBoard;
 
         if (newBoard[selectedCell].isConflict) {
@@ -424,7 +438,7 @@ export const useSudokuGame = () => {
       // in der unteren Leiste nur die Gelb-Suche umschaltet und keinen Fehler produziert!
       setActiveHighlightNumber(num);
     }
-  }, [status, selectedCell, isNotesMode, board, checkWinCondition]);
+  }, [status, selectedCell, isNotesMode, board, savedGameMode, checkWinCondition]);
 
   const clearCell = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
@@ -433,11 +447,11 @@ export const useSudokuGame = () => {
     
     let newBoard = [...board];
     newBoard[selectedCell] = { ...cell, value: null, notes: [], pairNotes: [] };
-    const evaluated = calculateConflicts(newBoard);
+    const evaluated = calculateConflicts(newBoard, savedGameMode);
     
     setBoard(evaluated.newBoard);
     setActiveHighlightNumber(null);
-  }, [status, selectedCell, board]);
+  }, [status, selectedCell, board, savedGameMode]);
 
   const useHint = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
@@ -448,7 +462,7 @@ export const useSudokuGame = () => {
     let newBoard = [...board];
     newBoard[selectedCell] = { ...cell, value: correctValue, notes: [], pairNotes: [] };
     
-    const evaluated = calculateConflicts(newBoard);
+    const evaluated = calculateConflicts(newBoard, savedGameMode);
     setBoard(evaluated.newBoard);
     checkWinCondition(evaluated.newBoard);
     
@@ -459,7 +473,11 @@ export const useSudokuGame = () => {
     
     setSelectedCell(null);
     setActiveHighlightNumber(correctValue);
-  }, [status, selectedCell, board, checkWinCondition]);
+  }, [status, selectedCell, board, savedGameMode, checkWinCondition]);
+
+  const markCoachUsed = useCallback(() => {
+    setCoachCount(prev => prev + 1);
+  }, []);
 
   const applyCoachValue = useCallback((cellIndex: number, digit: number) => {
     if (status !== 'playing') return;
@@ -469,12 +487,12 @@ export const useSudokuGame = () => {
     const newBoard = [...board];
     newBoard[cellIndex] = { ...cell, value: digit, notes: [], pairNotes: [] };
 
-    const evaluated = calculateConflicts(newBoard);
+    const evaluated = calculateConflicts(newBoard, savedGameMode);
     setBoard(evaluated.newBoard);
     checkWinCondition(evaluated.newBoard);
     setSelectedCell(cellIndex);
     setActiveHighlightNumber(digit);
-  }, [status, board, checkWinCondition]);
+  }, [status, board, savedGameMode, checkWinCondition]);
 
   const applyCoachEliminations = useCallback((eliminations: CoachElimination[]) => {
     if (status !== 'playing' || eliminations.length === 0) return;
@@ -520,7 +538,7 @@ export const useSudokuGame = () => {
     });
 
     if (changed) {
-      const evaluated = calculateConflicts(nextBoard);
+      const evaluated = calculateConflicts(nextBoard, savedGameMode);
       setBoard(evaluated.newBoard);
       
       setTimer(prev => prev + (localErrorCount * 180));
@@ -532,7 +550,7 @@ export const useSudokuGame = () => {
     }
     
     return localErrorCount;
-  }, [board, status]);
+  }, [board, status, savedGameMode]);
 
   const toggleRowMemo = (rowIndex: number) => {
     setActiveRowMemos(prev => 
@@ -608,6 +626,7 @@ export const useSudokuGame = () => {
     errorCount,
     hintCount,
     rescueCount,
+    coachCount,
     isNotesMode,
     selectedCell,
     activeHighlightNumber,
@@ -629,6 +648,7 @@ export const useSudokuGame = () => {
     setNumber,
     clearCell,
     useHint,
+    markCoachUsed,
     applyCoachValue,
     applyCoachEliminations,
     rescueGame,
