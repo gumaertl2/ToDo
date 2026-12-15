@@ -1,4 +1,5 @@
 // src/features/Sudoku/hooks/useSudokuGame.ts
+// [2026-12-15] - FEATURE: Lern-Coach-Helfer (applyCoachValue, applyCoachEliminations) für den Üben-Modus ergänzt.
 // [2026-11-06] - UX-FIX: Nach Zahleneingabe und beim Antippen ausgefüllter Zellen bleibt selectedCell erhalten, damit '🗑️ Löschen' jederzeit aktiv ist, während activeHighlightNumber Fehleingaben über die gelbe Zahlenleiste verhindert.
 // [2026-11-05] - UX-FIX: Strikte Trennung zwischen Gelb-Suchmodus (activeHighlightNumber) und Zahleneingabe (selectedCell), um versehentliche Fehleingaben beim Zahlen-Nachschauen zu verhindern.
 // [2026-10-27] - FEATURE: Zwillingspaar-Notizen (pairNotes) im Notiz-Modus ergänzt: 1x Tippen = normale graue Notiz, 2x Tippen = blaue Zwillings-Notiz, 3x Tippen = Notiz löschen.
@@ -11,6 +12,7 @@
 // [2026-10-23] - UX-FEATURE: Auto-Deselect nach Zahleneingabe für flüssigen Gelb-Modus & Toggle-Löschen deaktiviert.
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getSudoku } from 'sudoku-gen';
+import type { CoachElimination } from '../utils/sudokuCoach';
 
 export type SudokuDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export type GameStatus = 'idle' | 'playing' | 'paused' | 'won';
@@ -459,6 +461,48 @@ export const useSudokuGame = () => {
     setActiveHighlightNumber(correctValue);
   }, [status, selectedCell, board, checkWinCondition]);
 
+  const applyCoachValue = useCallback((cellIndex: number, digit: number) => {
+    if (status !== 'playing') return;
+    const cell = board[cellIndex];
+    if (!cell || cell.isFixed || cell.value === digit) return;
+
+    const newBoard = [...board];
+    newBoard[cellIndex] = { ...cell, value: digit, notes: [], pairNotes: [] };
+
+    const evaluated = calculateConflicts(newBoard);
+    setBoard(evaluated.newBoard);
+    checkWinCondition(evaluated.newBoard);
+    setSelectedCell(cellIndex);
+    setActiveHighlightNumber(digit);
+  }, [status, board, checkWinCondition]);
+
+  const applyCoachEliminations = useCallback((eliminations: CoachElimination[]) => {
+    if (status !== 'playing' || eliminations.length === 0) return;
+
+    const elimMap = new Map<number, CoachElimination>(
+      eliminations.map((item) => [item.cellIndex, item])
+    );
+
+    const newBoard = board.map((cell) => {
+      const elim = elimMap.get(cell.index);
+      if (!elim || cell.value !== null) return cell;
+
+      const updatedNotes = cell.notes.length > 0
+        ? cell.notes.filter((d) => !elim.digits.includes(d))
+        : [...elim.remainingCandidates];
+
+      const updatedPairNotes = (cell.pairNotes || []).filter((d) => !elim.digits.includes(d));
+
+      return {
+        ...cell,
+        notes: updatedNotes,
+        pairNotes: updatedPairNotes,
+      };
+    });
+
+    setBoard(newBoard);
+  }, [status, board]);
+
   // CHIRURGISCHER EINGRIFF: Die Rescue-Funktion (+180s je falscher Zahl & eigener Zähler rescueCount)
   const rescueGame = useCallback((): number => {
     if (status !== 'playing') return 0;
@@ -585,6 +629,8 @@ export const useSudokuGame = () => {
     setNumber,
     clearCell,
     useHint,
+    applyCoachValue,
+    applyCoachEliminations,
     rescueGame,
     toggleHighlightNumber,
     toggleRowMemo,

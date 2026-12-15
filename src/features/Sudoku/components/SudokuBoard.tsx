@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuBoard.tsx
+// [2026-12-15] - FEATURE: Coach-Zielzelle & Hilfszellen-Markierung (emerald) für den Lern-Coach ergänzt.
 // [2026-10-27] - FEATURE: Zwillingspaar-Notizen (pairNotes) im 3x3-Notizgitter in kräftigem Blau & fett dargestellt.
 // [2026-10-23] - UX-FIX: Deselect-Klick auf den Hintergrund (onClick(null)) und stopPropagation für Child-Elemente.
 import React from 'react';
@@ -16,6 +17,8 @@ interface SudokuBoardProps {
   missingInCols: Record<number, number[]>;
   onToggleRowMemo: (row: number) => void;
   onToggleColMemo: (col: number) => void;
+  coachTargetIndex?: number | null;
+  coachHighlightIndices?: number[];
 }
 
 export const SudokuBoard: React.FC<SudokuBoardProps> = ({
@@ -30,6 +33,8 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   missingInCols,
   onToggleRowMemo,
   onToggleColMemo,
+  coachTargetIndex = null,
+  coachHighlightIndices = [],
 }) => {
   const selectedRow = selectedCell !== null ? Math.floor(selectedCell / 9) : null;
   const selectedCol = selectedCell !== null ? selectedCell % 9 : null;
@@ -123,12 +128,18 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
             const isSelected = cell.index === selectedCell;
             const isCrosshair = !isSelected && selectedCell !== null && (cell.row === selectedRow || cell.col === selectedCol || cell.block === selectedBlock);
             const isHighlightedNumber = activeHighlightNumber !== null && cell.value === activeHighlightNumber;
+            const isCoachTarget = coachTargetIndex === cell.index;
+            const isCoachHighlight = !isCoachTarget && coachHighlightIndices.includes(cell.index);
             
             let bgClass = 'bg-white';
             if (cell.isConflict) {
               bgClass = 'bg-red-200';
             } else if (isSelected) {
               bgClass = 'bg-blue-300';
+            } else if (isCoachTarget) {
+              bgClass = 'bg-emerald-200 ring-2 ring-inset ring-emerald-600';
+            } else if (isCoachHighlight) {
+              bgClass = 'bg-emerald-50 ring-1 ring-inset ring-emerald-200';
             } else if (isHighlightedNumber) {
               bgClass = 'bg-yellow-200';
             } else if (isCrosshair) {

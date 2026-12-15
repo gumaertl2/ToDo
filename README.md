@@ -407,9 +407,9 @@ Die App ist streng nach dem Grundsatz *Privacy by Design* und den Vorgaben der e
 * **Help (`src/features/Help/`):** `HelpView.tsx` (Integriertes Handbuch mit Leitfaden zu Filtern, Rollen und Admin-Cockpit).
 * **Layout (`src/features/Layout/`):** `AppLayout.tsx` (Responsive Shell, Navigation, Live-Badges, Backup-Reminder-Banner & Arcade-Easter-Egg-Trigger).
 * **Vereins-Arcade: Sudoku (`src/features/Sudoku/`):**
-  * `components/`: `SudokuView.tsx` (Lobby, Modus-/Schwierigkeitswahl, Live-Turniertitel & Spiel-Container), `SudokuBoard.tsx` (9×9 Grid inkl. Zeilen-/Spalten-Memos), `SudokuControls.tsx` (Ziffernblock, Notiz-Toggle, Tipp & Rettungsring), `SudokuLeaderboard.tsx` (Top-10 Hall of Fame, Sticky-Rank & Admin-Saison-Reset), `SudokuWinScreen.tsx` (Sieger-Overlay & nachträgliches Speichern).
-  * `hooks/useSudokuGame.ts` (Sudoku-Engine, Konfliktprüfung, Notiz-Bereinigung, Timer/Strafzeiten & `rescueGame`).
-  * `utils/scoreEvaluator.ts` (Tischtennis-Gamification, Medaillen- & `rawRank`-Berechnung).
+  * `components/`: `SudokuView.tsx` (Lobby, Modus-/Schwierigkeitswahl, Live-Turniertitel, Lern-Coach-Banner im `🧘 Üben`-Modus & Spiel-Container), `SudokuBoard.tsx` (9×9 Grid inkl. Zeilen-/Spalten-Memos & Coach-Markierungen), `SudokuControls.tsx` (Ziffernblock, Notiz-Toggle, Tipp/`🎓 Coach` & Rettungsring), `SudokuLeaderboard.tsx` (Top-10 Hall of Fame, Sticky-Rank & Admin-Saison-Reset), `SudokuWinScreen.tsx` (Sieger-Overlay & nachträgliches Speichern).
+  * `hooks/useSudokuGame.ts` (Sudoku-Engine, Konfliktprüfung, Notiz-Bereinigung, Timer/Strafzeiten, Coach-Helfer & `rescueGame`).
+  * `utils/`: `scoreEvaluator.ts` (Tischtennis-Gamification, Medaillen- & `rawRank`-Berechnung), `sudokuCoach.ts` (Regelbasierter Lern-Coach für 7 Lösungsstrategien: Naked/Hidden Single, Pointing Pair/Triple, Claiming, Naked/Hidden Pair & X-Wing im `🧘 Üben`-Modus).
 * **Vereins-Arcade: MaxBlock (`src/features/MaxBlock/`):**
   * `components/`: `MaxBlockView.tsx` (Lobby, Schwierigkeitswahl inkl. Experten-Level-Stepper, Game-Over-Auswertung & Score-Speicherung), `MaxBlockBoard.tsx` (10×20 Spielfeld & Ghost-Piece), `MaxBlockControls.tsx` (Zwei-Zonen-Touch- & Tastatur-Steuerung), `MaxBlockLeaderboard.tsx` (Top-10 Hall of Fame nach `Score > Level > Lines`).
   * `hooks/useMaxBlockGame.ts` (Block-Engine, Kollisionsprüfung, Rotation mit Wall-Kick, Hard-Drop & Level-Kurve).

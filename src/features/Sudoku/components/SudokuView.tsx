@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuView.tsx
+// [2026-12-15] - FEATURE: Interaktiver '🎓 Lern-Coach' im Üben-Modus (7 Lösungsstrategien mit Brett-Markierung, Erklärung & 1-Klick-Übernahme) integriert.
 // [2026-11-06] - FEATURE: 'deleteSudokuScore' an SudokuLeaderboard übergeben, damit jeder Spieler seine eigenen Ranglisten-Einträge löschen kann.
 // [2026-10-25] - UX-FIX (iPadOS 26 vs. iPhone): 36px Top-Spacer ('hidden sm:block sm:h-9') ausschließlich ab Tablet-Größe (sm:) über die Kopfzeile gesetzt. Auf dem iPad rutscht die Kopfzeile damit komplett unter den 36px-Milchglas-Streifen der 🔴🟡🟢-Fensterampel (100% scharf), während auf dem iPhone (<640px) kein einziger Pixel Platz verloren geht.
 // [2026-10-25] - FEATURE: 4 unabhängige Speicherplätze je Schwierigkeitsstufe in der Lobby-UI angebunden (💾-Indikator direkt auf den Stufen-Buttons, gezieltes Fortsetzen/Verwerfen pro Stufe).
@@ -20,6 +21,8 @@ import { SudokuLeaderboard, formatTime } from './SudokuLeaderboard';
 import { SudokuWinScreen } from './SudokuWinScreen';
 import { evaluateScore } from '../utils/scoreEvaluator';
 import type { EvaluationResult } from '../utils/scoreEvaluator';
+import { findNextLearningStep } from '../utils/sudokuCoach';
+import type { SudokuCoachStep } from '../utils/sudokuCoach';
 import { useClubStore } from '../../../store/useClubStore';
 import { MaxBlockView } from '../../MaxBlock/components/MaxBlockView';
 
@@ -43,6 +46,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   const [sessionTitle, setSessionTitle] = useState<string>('Pausen-Spiele: Erste Runde');
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
   const [tempTitle, setTempTitle] = useState<string>('');
+  const [coachStep, setCoachStep] = useState<SudokuCoachStep | null>(null);
+  const [coachEliminations, setCoachEliminations] = useState<Record<number, number[]>>({});
+  const [pendingCoachRefresh, setPendingCoachRefresh] = useState<boolean>(false);
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   
   const clubStore = useClubStore() as any;
@@ -166,6 +172,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
 
     setShowPracticeTime(false);
     setEvaluation(null);
+    setCoachStep(null);
+    setCoachEliminations({});
+    setPendingCoachRefresh(false);
     game.startGame(lobbyDifficulty, gameMode);
     setView('playing');
   };
@@ -176,6 +185,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
       setGameMode(restored.gameMode || 'ranked');
       setLobbyDifficulty(restored.difficulty);
       setEvaluation(null);
+      setCoachStep(null);
+      setCoachEliminations({});
+      setPendingCoachRefresh(false);
       setView('playing');
     }
   };
@@ -183,6 +195,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   const handleDiscardSavedGame = (targetDiff: SudokuDifficulty) => {
     const diffName = getDifficultyLabel(targetDiff);
     if (window.confirm(`Gespeichertes "${diffName}"-Spiel wirklich endgültig löschen?`)) {
+      setCoachStep(null);
+      setCoachEliminations({});
+      setPendingCoachRefresh(false);
       game.clearSavedGame(targetDiff);
       if (view === 'playing') {
         setView('lobby');
@@ -191,6 +206,8 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   };
 
   const handleSaveAndReturnToLobby = () => {
+    setCoachStep(null);
+    setPendingCoachRefresh(false);
     game.pauseGame();
     setLobbyDifficulty(game.difficulty);
     setView('lobby');
@@ -226,6 +243,70 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
     const confirmMsg = `Du hast ${wrongCellsCount} fehlerhafte Zahl(en) gesetzt. Soll ich sie mit dem Rettungsring vom Brett wischen?\n\n(Kosten: 🛟 ${wrongCellsCount}x Rettung / +${wrongCellsCount * 180}s Strafe & Wertung "Mit Hilfe")`;
     if (window.confirm(confirmMsg)) {
       game.rescueGame();
+    }
+  };
+
+  useEffect(() => {
+    if (game.status !== 'playing') {
+      if (coachStep) setCoachStep(null);
+      if (pendingCoachRefresh) setPendingCoachRefresh(false);
+      return;
+    }
+    if (pendingCoachRefresh) {
+      setPendingCoachRefresh(false);
+      const next = findNextLearningStep(game.board, coachEliminations);
+      setCoachStep(next);
+      if (next && next.targetIndex >= 0) {
+        game.handleSelectCell(next.targetIndex);
+      }
+      return;
+    }
+    if (coachStep && coachStep.targetIndex >= 0) {
+      const targetCell = game.board[coachStep.targetIndex];
+      if ((coachStep.kind === 'PLACE' || coachStep.kind === 'FALLBACK') && targetCell?.value !== null) {
+        setCoachStep(null);
+      } else if (coachStep.kind === 'ERROR' && (targetCell?.value === null || targetCell?.value === targetCell?.solution)) {
+        setCoachStep(null);
+      }
+    }
+  }, [game.status, game.board, coachStep, coachEliminations, pendingCoachRefresh, game]);
+
+  const handleAskCoach = () => {
+    if (game.status !== 'playing' || gameMode !== 'practice') return;
+    if (coachStep) {
+      setCoachStep(null);
+      return;
+    }
+    const step = findNextLearningStep(game.board, coachEliminations);
+    setCoachStep(step);
+    if (step && step.targetIndex >= 0) {
+      game.handleSelectCell(step.targetIndex);
+    }
+  };
+
+  const handleApplyCoachStep = () => {
+    if (!coachStep || game.status !== 'playing') return;
+
+    if ((coachStep.kind === 'PLACE' || coachStep.kind === 'FALLBACK') && coachStep.targetDigit !== undefined) {
+      game.applyCoachValue(coachStep.targetIndex, coachStep.targetDigit);
+      setCoachStep(null);
+      return;
+    }
+
+    if (coachStep.kind === 'ELIMINATE' && coachStep.eliminations && coachStep.eliminations.length > 0) {
+      const nextElims: Record<number, number[]> = { ...coachEliminations };
+      for (const elim of coachStep.eliminations) {
+        const prev = nextElims[elim.cellIndex] || [];
+        nextElims[elim.cellIndex] = Array.from(new Set([...prev, ...elim.digits]));
+      }
+      setCoachEliminations(nextElims);
+      game.applyCoachEliminations(coachStep.eliminations);
+      setPendingCoachRefresh(true);
+      return;
+    }
+
+    if (coachStep.kind === 'ERROR') {
+      handleRescue();
     }
   };
 
@@ -324,6 +405,12 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                     🧘 Üben
                   </button>
                 </div>
+
+                {gameMode === 'practice' && (
+                  <div className="mb-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 leading-snug">
+                    <span className="font-bold">🎓 Lern-Coach aktiv:</span> Erklärt dir im Spiel Schritt für Schritt 7 Lösungsstrategien (bis hin zu X-Wing &amp; Hidden Pair) – ohne Wertungsdruck.
+                  </div>
+                )}
 
                 <div className="flex bg-slate-100 p-1 rounded-xl mb-3 gap-1">
                   {([
@@ -533,7 +620,64 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 missingInCols={game.missingInCols}
                 onToggleRowMemo={game.toggleRowMemo}
                 onToggleColMemo={game.toggleColMemo}
+                coachTargetIndex={gameMode === 'practice' && coachStep && coachStep.targetIndex >= 0 ? coachStep.targetIndex : null}
+                coachHighlightIndices={gameMode === 'practice' && coachStep ? coachStep.highlightIndices : []}
               />
+
+              {gameMode === 'practice' && coachStep && (
+                <div className={`w-full max-w-md mx-auto mt-3 rounded-2xl border p-3 shadow-sm ${
+                  coachStep.kind === 'ERROR'
+                    ? 'bg-red-50 border-red-200 text-red-900'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                }`}>
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                        coachStep.kind === 'ERROR'
+                          ? 'bg-red-200 text-red-900'
+                          : 'bg-emerald-200 text-emerald-900'
+                      }`}>
+                        🎓 {coachStep.strategyName}
+                      </span>
+                      <span className="text-xs font-bold">{coachStep.title}</span>
+                    </div>
+                    <button
+                      onClick={() => setCoachStep(null)}
+                      className="text-xs font-bold opacity-60 hover:opacity-100 px-1"
+                      aria-label="Lern-Coach schließen"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <p className="text-xs leading-relaxed opacity-90 mb-2.5">{coachStep.explanation}</p>
+                  <div className="flex items-center justify-end gap-2">
+                    {(coachStep.kind === 'PLACE' || coachStep.kind === 'FALLBACK') && coachStep.targetDigit !== undefined && (
+                      <button
+                        onClick={handleApplyCoachStep}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                      >
+                        ✓ Zahl {coachStep.targetDigit} eintragen
+                      </button>
+                    )}
+                    {coachStep.kind === 'ELIMINATE' && (
+                      <button
+                        onClick={handleApplyCoachStep}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                      >
+                        ✏️ Notizen aktualisieren &amp; weiter
+                      </button>
+                    )}
+                    {coachStep.kind === 'ERROR' && (
+                      <button
+                        onClick={handleApplyCoachStep}
+                        className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                      >
+                        🛟 Fehler retten
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <SudokuControls 
                 isNotesMode={game.isNotesMode}
@@ -547,6 +691,9 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 onToggleHighlight={game.toggleHighlightNumber}
                 hasSelectedCell={game.selectedCell !== null}
                 disabled={game.status !== 'playing'}
+                isPracticeMode={gameMode === 'practice'}
+                isCoachActive={Boolean(coachStep)}
+                onAskCoach={handleAskCoach}
               />
             </div>
           </div>
