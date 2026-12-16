@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuControls.tsx
+// [2026-12-16] - BUGFIX: 'selectedCellHasValue' verhindert Überschreiben gefüllter Zellen über die untere Ziffernleiste (schaltet stattdessen immer das Highlight um).
 // [2026-12-16] - FEATURE: '🎓 Coach'-Button auch im Rangliste-Modus sichtbar (löst Wechsel in den Üben-Modus aus).
 // [2026-12-15] - FEATURE: '🎓 Coach'-Button für den Üben-Modus ergänzt.
 // [2026-11-05] - UX-FIX: Doppelte Sicherung in handleNumberClick (hasSelectedCell && activeHighlightNumber === null), damit niemals eine Zahl ins Brett geschrieben wird, solange in der unteren Leiste eine Zahl gelb markiert ist.
@@ -18,6 +19,7 @@ interface SudokuControlsProps {
   activeHighlightNumber: number | null;
   onToggleHighlight: (num: number) => void;
   hasSelectedCell: boolean;
+  selectedCellHasValue?: boolean;
   disabled?: boolean;
   isPracticeMode?: boolean;
   isCoachActive?: boolean;
@@ -35,6 +37,7 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
   activeHighlightNumber,
   onToggleHighlight,
   hasSelectedCell,
+  selectedCellHasValue = false,
   disabled = false,
   isPracticeMode = false,
   isCoachActive = false,
@@ -44,9 +47,9 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
   const handleNumberClick = (num: number) => {
     if (disabled) return;
     
-    // Eiserne Regel: Nur wenn ein leeres Feld ausgewählt ist UND unten KEINE Zahl gelb leuchtet,
+    // Eiserne Regel: Nur wenn ein leeres Feld ausgewählt ist (keine Zahl drin!) UND unten KEINE Zahl gelb leuchtet,
     // wird eine Zahl (oder Notiz) in das Feld eingetragen. Sonst schaltet die Leiste nur die Gelb-Suche!
-    if (hasSelectedCell && activeHighlightNumber === null) {
+    if (hasSelectedCell && !selectedCellHasValue && activeHighlightNumber === null) {
       if (!completedNumbers.includes(num)) {
         onNumberInput(num);
       }

@@ -1,4 +1,5 @@
 // src/features/Sudoku/hooks/useSudokuGame.ts
+// [2026-12-16] - BUGFIX: Harte Überschreibsperre in 'setNumber' (cell.value !== null): bereits eingetragene Zahlen müssen erst gelöscht werden.
 // [2026-12-16] - FEATURE: 'switchToPracticeMode', 'applyCoachSnyderPair' und Snyder-/Voll-Notiz-Ergänzung in 'applyCoachEliminations' ergänzt.
 // [2026-12-15] - FEATURE: Sofortige Lösungsfehler-Prüfung im 'practice'-Modus (+60s im Hintergrund) sowie persistentes 'coachCount'-Tracking für faire Hall-of-Fame-Sperre ergänzt.
 // [2026-12-15] - FEATURE: Lern-Coach-Helfer (applyCoachValue, applyCoachEliminations) für den Üben-Modus ergänzt.
@@ -374,7 +375,7 @@ export const useSudokuGame = () => {
     if (status !== 'playing' || selectedCell === null) return;
     
     const cell = board[selectedCell];
-    if (cell.isFixed) return;
+    if (!cell || cell.isFixed || cell.value !== null) return;
 
     let newBoard = [...board];
     let isErrorTriggered = false;
@@ -444,7 +445,7 @@ export const useSudokuGame = () => {
   const clearCell = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
     const cell = board[selectedCell];
-    if (cell.isFixed) return;
+    if (!cell || cell.isFixed || cell.value !== null) return;
     
     let newBoard = [...board];
     newBoard[selectedCell] = { ...cell, value: null, notes: [], pairNotes: [] };

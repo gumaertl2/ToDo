@@ -811,6 +811,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 activeHighlightNumber={game.activeHighlightNumber}
                 onToggleHighlight={game.toggleHighlightNumber}
                 hasSelectedCell={game.selectedCell !== null}
+                selectedCellHasValue={game.selectedCell !== null && game.board[game.selectedCell]?.value !== null}
                 disabled={game.status !== 'playing'}
                 isPracticeMode={gameMode === 'practice'}
                 isCoachActive={Boolean(coachStep)}
