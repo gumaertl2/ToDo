@@ -1,4 +1,5 @@
 // src/features/Sudoku/hooks/useSudokuGame.ts
+// [2026-12-16] - FEATURE: 'switchToPracticeMode', 'applyCoachSnyderPair' und Snyder-/Voll-Notiz-Ergänzung in 'applyCoachEliminations' ergänzt.
 // [2026-12-15] - FEATURE: Sofortige Lösungsfehler-Prüfung im 'practice'-Modus (+60s im Hintergrund) sowie persistentes 'coachCount'-Tracking für faire Hall-of-Fame-Sperre ergänzt.
 // [2026-12-15] - FEATURE: Lern-Coach-Helfer (applyCoachValue, applyCoachEliminations) für den Üben-Modus ergänzt.
 // [2026-11-06] - UX-FIX: Nach Zahleneingabe und beim Antippen ausgefüllter Zellen bleibt selectedCell erhalten, damit '🗑️ Löschen' jederzeit aktiv ist, während activeHighlightNumber Fehleingaben über die gelbe Zahlenleiste verhindert.
@@ -479,6 +480,36 @@ export const useSudokuGame = () => {
     setCoachCount(prev => prev + 1);
   }, []);
 
+  const switchToPracticeMode = useCallback(() => {
+    setSavedGameMode('practice');
+    setCoachCount(prev => Math.max(1, prev));
+    setBoard(prevBoard => calculateConflicts(prevBoard, 'practice').newBoard);
+  }, []);
+
+  const applyCoachSnyderPair = useCallback((cellIndices: number[], digit: number) => {
+    if (status !== 'playing' || cellIndices.length === 0) return;
+
+    const targetSet = new Set<number>(cellIndices);
+    const newBoard = board.map((cell) => {
+      if (!targetSet.has(cell.index) || cell.value !== null) return cell;
+      const nextNotes = cell.notes.includes(digit)
+        ? cell.notes
+        : [...cell.notes, digit].sort((a, b) => a - b);
+      const existingPairs = cell.pairNotes || [];
+      const nextPairs = existingPairs.includes(digit)
+        ? existingPairs
+        : [...existingPairs, digit].sort((a, b) => a - b);
+
+      return {
+        ...cell,
+        notes: nextNotes,
+        pairNotes: nextPairs,
+      };
+    });
+
+    setBoard(newBoard);
+  }, [status, board]);
+
   const applyCoachValue = useCallback((cellIndex: number, digit: number) => {
     if (status !== 'playing') return;
     const cell = board[cellIndex];
@@ -496,7 +527,8 @@ export const useSudokuGame = () => {
 
   const applyCoachEliminations = useCallback((
     eliminations: CoachElimination[],
-    sourcePreviews: CoachSourcePreview[] = []
+    sourcePreviews: CoachSourcePreview[] = [],
+    snyderDigit?: number
   ) => {
     if (status !== 'playing' || eliminations.length === 0) return;
 
@@ -526,10 +558,29 @@ export const useSudokuGame = () => {
       }
 
       const source = sourceMap.get(cell.index);
-      if (source && cell.notes.length === 0) {
+      if (source) {
+        if (snyderDigit !== undefined) {
+          const nextNotes = cell.notes.includes(snyderDigit)
+            ? cell.notes
+            : [...cell.notes, snyderDigit].sort((a, b) => a - b);
+          const existingPairs = cell.pairNotes || [];
+          const nextPairs = existingPairs.includes(snyderDigit)
+            ? existingPairs
+            : [...existingPairs, snyderDigit].sort((a, b) => a - b);
+          return {
+            ...cell,
+            notes: nextNotes,
+            pairNotes: nextPairs,
+          };
+        }
+
+        // Voll-Methode: fehlende graue Kandidaten ergänzen, bestehende blaue pairNotes behalten
+        const existingPairs = cell.pairNotes || [];
+        const mergedNotes = Array.from(new Set([...cell.notes, ...source.candidates])).sort((a, b) => a - b);
         return {
           ...cell,
-          notes: [...source.candidates],
+          notes: mergedNotes,
+          pairNotes: existingPairs,
         };
       }
 
@@ -667,6 +718,8 @@ export const useSudokuGame = () => {
     clearCell,
     useHint,
     markCoachUsed,
+    switchToPracticeMode,
+    applyCoachSnyderPair,
     applyCoachValue,
     applyCoachEliminations,
     rescueGame,

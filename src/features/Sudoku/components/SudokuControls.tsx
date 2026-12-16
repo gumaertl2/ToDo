@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuControls.tsx
+// [2026-12-16] - FEATURE: '🎓 Coach'-Button auch im Rangliste-Modus sichtbar (löst Wechsel in den Üben-Modus aus).
 // [2026-12-15] - FEATURE: '🎓 Coach'-Button für den Üben-Modus ergänzt.
 // [2026-11-05] - UX-FIX: Doppelte Sicherung in handleNumberClick (hasSelectedCell && activeHighlightNumber === null), damit niemals eine Zahl ins Brett geschrieben wird, solange in der unteren Leiste eine Zahl gelb markiert ist.
 // [2026-10-24] - TWEAK: Beschriftung für den Tipp-Button auf 'Tipp (+600s)' aktualisiert.
@@ -78,7 +79,20 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
           <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Retten</span>
         </button>
 
-        {isPracticeMode && onAskCoach ? (
+        {!isPracticeMode && (
+          <button
+            onClick={onHint}
+            disabled={disabled || !hasSelectedCell}
+            className="flex-1 flex flex-col items-center justify-center py-2 bg-slate-100 rounded-xl active:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed relative"
+            style={{ touchAction: 'manipulation' }}
+          >
+            <span className="text-lg sm:text-xl mb-0.5">💡</span>
+            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Tipp (+600s)</span>
+            <div className="absolute top-1 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+          </button>
+        )}
+
+        {onAskCoach && (
           <button
             onClick={onAskCoach}
             disabled={disabled}
@@ -91,17 +105,6 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
           >
             <span className="text-lg sm:text-xl mb-0.5">🎓</span>
             <span className={`text-[10px] sm:text-[11px] font-semibold ${isCoachActive ? 'text-white' : 'text-emerald-700'}`}>Coach</span>
-          </button>
-        ) : (
-          <button
-            onClick={onHint}
-            disabled={disabled || !hasSelectedCell}
-            className="flex-1 flex flex-col items-center justify-center py-2 bg-slate-100 rounded-xl active:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed relative"
-            style={{ touchAction: 'manipulation' }}
-          >
-            <span className="text-lg sm:text-xl mb-0.5">💡</span>
-            <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Tipp (+600s)</span>
-            <div className="absolute top-1 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
           </button>
         )}
 

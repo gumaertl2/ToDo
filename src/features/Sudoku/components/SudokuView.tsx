@@ -269,7 +269,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
       const next = findNextLearningStep(game.board, coachEliminations);
       setCoachStep(next);
       setShowCoachDetails(false);
-      if (next && next.kind !== 'ELIMINATE' && next.targetIndex >= 0) {
+      if (next && next.kind !== 'ELIMINATE' && next.kind !== 'SNYDER' && next.targetIndex >= 0) {
         game.handleSelectCell(next.targetIndex);
       } else {
         game.handleSelectCell(null);
@@ -287,7 +287,17 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   }, [game.status, game.board, coachStep, coachEliminations, pendingCoachRefresh, game]);
 
   const handleAskCoach = () => {
-    if (game.status !== 'playing' || gameMode !== 'practice') return;
+    if (game.status !== 'playing') return;
+
+    if (gameMode !== 'practice') {
+      const confirmSwitch = window.confirm(
+        'Möchtest du für den Lern-Coach in den Übungs-Modus wechseln?\n\nDiese Partie zählt danach nicht mehr für die Hall of Fame (und falsche Zahlen werden sofort markiert).'
+      );
+      if (!confirmSwitch) return;
+      setGameMode('practice');
+      game.switchToPracticeMode();
+    }
+
     if (coachStep) {
       setCoachStep(null);
       setShowCoachDetails(false);
@@ -299,7 +309,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
     if (step) {
       game.markCoachUsed();
     }
-    if (step && step.kind !== 'ELIMINATE' && step.targetIndex >= 0) {
+    if (step && step.kind !== 'ELIMINATE' && step.kind !== 'SNYDER' && step.targetIndex >= 0) {
       game.handleSelectCell(step.targetIndex);
     } else {
       game.handleSelectCell(null);
@@ -315,6 +325,12 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
       return;
     }
 
+    if (coachStep.kind === 'SNYDER' && coachStep.snyderPair) {
+      game.applyCoachSnyderPair(coachStep.snyderPair.cellIndices, coachStep.snyderPair.digit);
+      setPendingCoachRefresh(true);
+      return;
+    }
+
     if (coachStep.kind === 'ELIMINATE' && coachStep.eliminations && coachStep.eliminations.length > 0) {
       const nextElims: Record<number, number[]> = { ...coachEliminations };
       for (const elim of coachStep.eliminations) {
@@ -322,7 +338,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
         nextElims[elim.cellIndex] = Array.from(new Set([...prev, ...elim.digits]));
       }
       setCoachEliminations(nextElims);
-      game.applyCoachEliminations(coachStep.eliminations, coachStep.sourcePreviews || []);
+      game.applyCoachEliminations(coachStep.eliminations, coachStep.sourcePreviews || [], coachStep.snyderDigit);
       setPendingCoachRefresh(true);
       return;
     }
@@ -643,13 +659,20 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 missingInCols={game.missingInCols}
                 onToggleRowMemo={game.toggleRowMemo}
                 onToggleColMemo={game.toggleColMemo}
+                isNotesMode={game.isNotesMode}
                 coachTargetIndex={
-                  gameMode === 'practice' && coachStep && coachStep.kind !== 'ELIMINATE' && coachStep.targetIndex >= 0
+                  gameMode === 'practice' &&
+                  coachStep &&
+                  coachStep.kind !== 'ELIMINATE' &&
+                  coachStep.kind !== 'SNYDER' &&
+                  coachStep.targetIndex >= 0
                     ? coachStep.targetIndex
                     : null
                 }
                 coachHighlightIndices={gameMode === 'practice' && coachStep ? coachStep.highlightIndices : []}
                 coachSourcePreviews={gameMode === 'practice' && coachStep?.sourcePreviews ? coachStep.sourcePreviews : []}
+                coachBlockerIndices={gameMode === 'practice' && coachStep?.blockerIndices ? coachStep.blockerIndices : []}
+                coachRayIndices={gameMode === 'practice' && coachStep?.rayIndices ? coachStep.rayIndices : []}
                 coachEliminations={gameMode === 'practice' && coachStep?.eliminations ? coachStep.eliminations : []}
               />
 
@@ -679,6 +702,32 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                     </button>
                   </div>
                   <p className="text-xs leading-relaxed opacity-90 mb-2">{coachStep.explanation}</p>
+
+                  {coachStep.kind === 'PLACE' && (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-700 mb-2">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-600 inline-block" />
+                        Zielzelle
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-200 border border-amber-500 inline-block" />
+                        Sperrende Zahlen &amp; Linien
+                      </span>
+                    </div>
+                  )}
+
+                  {coachStep.kind === 'SNYDER' && (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-700 mb-2">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-300 border border-amber-500 inline-block" />
+                        Snyder-Paar (wird blau notiert)
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-100 border border-amber-400 inline-block" />
+                        Sperrende Zahlen &amp; Linien
+                      </span>
+                    </div>
+                  )}
 
                   {coachStep.kind === 'ELIMINATE' && (
                     <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-700 mb-2">
@@ -723,7 +772,15 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                         ✓ Zahl {coachStep.targetDigit} eintragen
                       </button>
                     )}
-                    {coachStep.kind === 'ELIMINATE' && (
+                    {coachStep.kind === 'SNYDER' && (
+                      <button
+                        onClick={handleApplyCoachStep}
+                        className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                      >
+                        🔵 Snyder-Paar eintragen &amp; weiter
+                      </button>
+                    )}
+                  {coachStep.kind === 'ELIMINATE' && (
                       <button
                         onClick={handleApplyCoachStep}
                         className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"

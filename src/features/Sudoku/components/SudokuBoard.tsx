@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuBoard.tsx
+// [2026-12-16] - UX-IMPROVEMENT: Notiz-Modus färbt Außenrahmen und 3x3-Blocktrennlinien blau (isNotesMode), um Fehleingaben zu verhindern.
 // [2026-12-16] - UX-IMPROVEMENT: Coach-Vorschau differenziert nun Muster-Zellen (Amber + Ziffer-Highlight) und Streich-Zellen (Rose + rot durchgestrichene Kandidaten).
 // [2026-12-15] - FEATURE: Coach-Zielzelle & Hilfszellen-Markierung (emerald) für den Lern-Coach ergänzt.
 // [2026-10-27] - FEATURE: Zwillingspaar-Notizen (pairNotes) im 3x3-Notizgitter in kräftigem Blau & fett dargestellt.
@@ -19,9 +20,12 @@ interface SudokuBoardProps {
   missingInCols: Record<number, number[]>;
   onToggleRowMemo: (row: number) => void;
   onToggleColMemo: (col: number) => void;
+  isNotesMode?: boolean;
   coachTargetIndex?: number | null;
   coachHighlightIndices?: number[];
   coachSourcePreviews?: CoachSourcePreview[];
+  coachBlockerIndices?: number[];
+  coachRayIndices?: number[];
   coachEliminations?: CoachElimination[];
 }
 
@@ -37,9 +41,12 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   missingInCols,
   onToggleRowMemo,
   onToggleColMemo,
+  isNotesMode = false,
   coachTargetIndex = null,
   coachHighlightIndices = [],
   coachSourcePreviews = [],
+  coachBlockerIndices = [],
+  coachRayIndices = [],
   coachEliminations = [],
 }) => {
   const selectedRow = selectedCell !== null ? Math.floor(selectedCell / 9) : null;
@@ -51,6 +58,8 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   const elimMap = new Map<number, CoachElimination>(
     coachEliminations.map((item) => [item.cellIndex, item])
   );
+  const blockerSet = new Set<number>(coachBlockerIndices);
+  const raySet = new Set<number>(coachRayIndices);
 
   return (
     <div 
@@ -135,7 +144,11 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
         </div>
 
         {/* DAS 9x9 SPIELFELD */}
-        <div className="flex-1 aspect-square bg-slate-300 border-4 border-slate-800 grid grid-cols-9 grid-rows-9 gap-px p-px">
+        <div
+          className={`flex-1 aspect-square bg-slate-300 border-4 grid grid-cols-9 grid-rows-9 gap-px p-px transition-colors ${
+            isNotesMode ? 'border-blue-600 ring-2 ring-blue-300/60' : 'border-slate-800'
+          }`}
+        >
           {board.map((cell) => {
             const isSelected = cell.index === selectedCell;
             const isCrosshair = !isSelected && selectedCell !== null && (cell.row === selectedRow || cell.col === selectedCol || cell.block === selectedBlock);
@@ -145,19 +158,25 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
             const isCoachElim = Boolean(elimPreview);
             const isCoachSource = !isCoachElim && Boolean(sourcePreview);
             const isCoachTarget = coachTargetIndex === cell.index;
-            const isCoachHighlight = !isCoachTarget && !isCoachElim && !isCoachSource && coachHighlightIndices.includes(cell.index);
+            const isCoachBlocker = !isCoachTarget && !isCoachElim && !isCoachSource && blockerSet.has(cell.index);
+            const isCoachRay = !isCoachTarget && !isCoachElim && !isCoachSource && !isCoachBlocker && raySet.has(cell.index);
+            const isCoachHighlight = !isCoachTarget && !isCoachElim && !isCoachSource && !isCoachBlocker && !isCoachRay && coachHighlightIndices.includes(cell.index);
             
             let bgClass = 'bg-white';
             if (cell.isConflict) {
               bgClass = 'bg-red-200';
+            } else if (isCoachTarget) {
+              bgClass = 'bg-emerald-200 ring-2 ring-inset ring-emerald-600';
             } else if (isSelected) {
-              bgClass = 'bg-blue-300';
+              bgClass = isNotesMode ? 'bg-blue-200 ring-2 ring-inset ring-blue-600' : 'bg-blue-300';
             } else if (isCoachElim) {
               bgClass = 'bg-rose-50 ring-2 ring-inset ring-rose-300';
             } else if (isCoachSource) {
               bgClass = 'bg-amber-100 ring-2 ring-inset ring-amber-500';
-            } else if (isCoachTarget) {
-              bgClass = 'bg-emerald-200 ring-2 ring-inset ring-emerald-600';
+            } else if (isCoachBlocker) {
+              bgClass = 'bg-amber-200 ring-2 ring-inset ring-amber-500';
+            } else if (isCoachRay) {
+              bgClass = 'bg-amber-50';
             } else if (isCoachHighlight) {
               bgClass = 'bg-emerald-50 ring-1 ring-inset ring-emerald-200';
             } else if (isHighlightedNumber) {
@@ -175,8 +194,9 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
               textClass = 'text-blue-600 font-medium';
             }
 
-            const borderRight = cell.col === 2 || cell.col === 5 ? 'border-r-2 border-slate-800' : '';
-            const borderBottom = cell.row === 2 || cell.row === 5 ? 'border-b-2 border-slate-800' : '';
+            const blockBorderColor = isNotesMode ? 'border-blue-600' : 'border-slate-800';
+            const borderRight = cell.col === 2 || cell.col === 5 ? `border-r-2 ${blockBorderColor}` : '';
+            const borderBottom = cell.row === 2 || cell.row === 5 ? `border-b-2 ${blockBorderColor}` : '';
 
             return (
               <div

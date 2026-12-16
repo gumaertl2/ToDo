@@ -1,9 +1,10 @@
+// [2026-12-16] - FEATURE: Snyder-First-Stufenlogik (Snyder-Paare im Block vor Claiming/Naked Pair/X-Wing) und Pointing-Snyder-Markierung ergänzt.
 // [2026-12-16] - UX-IMPROVEMENT: CoachSourcePreview (Muster-Zellen inkl. Kandidaten & Highlight-Ziffern) sowie strategySummary + whyNow für alle Strategien ergänzt.
 // [2026-12-15] [16:43] - FEATURE: Live-Strategie-Coach für den Sudoku-Übungsmodus (7 logische Strategien: Naked/Hidden Single, Zeiger-Paar, Claiming, Naked/Hidden Pair, X-Wing inkl. Notizen-Bereinigung & Schritt-für-Schritt-Erklärung).
 // src/features/Sudoku/utils/sudokuCoach.ts
 import type { CellData } from '../hooks/useSudokuGame';
 
-export type CoachStepKind = 'PLACE' | 'ELIMINATE' | 'ERROR' | 'FALLBACK';
+export type CoachStepKind = 'PLACE' | 'ELIMINATE' | 'SNYDER' | 'ERROR' | 'FALLBACK';
 
 export interface CoachElimination {
   cellIndex: number;
@@ -34,8 +35,16 @@ export interface SudokuCoachStep {
   highlightIndices: number[];
   /** Muster-/Ursache-Zellen inkl. Kandidaten-Vorschau bei ELIMINATE */
   sourcePreviews?: CoachSourcePreview[];
+  /** Auslösende/sperrende Ziffern auf dem Brett */
+  blockerIndices?: number[];
+  /** Sperr-Linien von den Blockern in die betroffene Einheit */
+  rayIndices?: number[];
   /** Zu streichende Kandidaten bei ELIMINATE */
   eliminations?: CoachElimination[];
+  /** Snyder-Paar für SNYDER-Schritt */
+  snyderPair?: { cellIndices: [number, number]; digit: number };
+  /** Falls gesetzt, wird beim ELIMINATE-Schritt in leeren Muster-Zellen nur diese Snyder-Ziffer blau eingetragen */
+  snyderDigit?: number;
 }
 
 const formatCellCoord = (index: number): string => {
@@ -154,6 +163,48 @@ const buildSourcePreviews = (
   }));
 };
 
+const computeBlockersAndRays = (
+  board: CellData[],
+  digit: number,
+  blockedEmptyCells: CellData[]
+): { blockerIndices: number[]; rayIndices: number[] } => {
+  const blockerSet = new Set<number>();
+  const raySet = new Set<number>();
+  const digitCells = board.filter(c => c.value === digit);
+
+  for (const emptyCell of blockedEmptyCells) {
+    const blocker = digitCells.find(
+      b => b.row === emptyCell.row || b.col === emptyCell.col || b.block === emptyCell.block
+    );
+    if (!blocker) continue;
+
+    blockerSet.add(blocker.index);
+
+    if (blocker.row === emptyCell.row) {
+      const minC = Math.min(blocker.col, emptyCell.col);
+      const maxC = Math.max(blocker.col, emptyCell.col);
+      for (let c = minC; c <= maxC; c++) {
+        const idx = blocker.row * 9 + c;
+        if (idx !== blocker.index) raySet.add(idx);
+      }
+    } else if (blocker.col === emptyCell.col) {
+      const minR = Math.min(blocker.row, emptyCell.row);
+      const maxR = Math.max(blocker.row, emptyCell.row);
+      for (let r = minR; r <= maxR; r++) {
+        const idx = r * 9 + blocker.col;
+        if (idx !== blocker.index) raySet.add(idx);
+      }
+    } else if (blocker.block === emptyCell.block) {
+      raySet.add(emptyCell.index);
+    }
+  }
+
+  return {
+    blockerIndices: Array.from(blockerSet),
+    rayIndices: Array.from(raySet)
+  };
+};
+
 /**
  * Analysiert das aktuelle Sudoku-Brett und liefert den leichtesten nächsten logischen Schritt
  * (inkl. deutscher Erklärung und Markierung der beteiligten Felder).
@@ -206,7 +257,8 @@ export const findNextLearningStep = (
         whyNow: 'Das ist die einfachste und direkteste Methode: Du kannst sofort eine endgültige Zahl eintragen, ohne erst Notizen zu reduzieren.',
         targetIndex: cell.index,
         targetDigit: digit,
-        highlightIndices: blockingPeers
+        highlightIndices: blockingPeers,
+        blockerIndices: blockingPeers
       };
     }
   }
@@ -223,6 +275,8 @@ export const findNextLearningStep = (
         const possible = emptyInUnit.filter(c => (candidates.get(c.index) || []).includes(d));
         if (possible.length === 1) {
           const target = possible[0];
+          const blockedEmpty = emptyInUnit.filter(c => c.index !== target.index);
+          const { blockerIndices, rayIndices } = computeBlockersAndRays(board, d, blockedEmpty);
           const unitIndices = unitCells.map(c => c.index).filter(idx => idx !== target.index);
           return {
             kind: 'PLACE',
@@ -233,7 +287,9 @@ export const findNextLearningStep = (
             whyNow: 'Es gibt aktuell kein Feld mehr mit nur einem einzigen Kandidaten (Naked Single). Über den Blick auf die ganze Einheit lässt sich die nächste Zahl aber direkt sicher eintragen.',
             targetIndex: target.index,
             targetDigit: d,
-            highlightIndices: unitIndices
+            highlightIndices: unitIndices,
+            blockerIndices,
+            rayIndices
           };
         }
       }
@@ -265,6 +321,8 @@ export const findNextLearningStep = (
         const elims = buildEliminations(candidates, outsideTargets);
         if (elims.length > 0) {
           const sourceIndices = possible.map(p => p.index);
+          const blockedInBlock = emptyBlock.filter(c => !possible.some(p => p.index === c.index));
+          const { blockerIndices, rayIndices } = computeBlockersAndRays(board, d, blockedInBlock);
           return {
             kind: 'ELIMINATE',
             strategyName: 'Zeiger-Paar (Pointing)',
@@ -274,8 +332,13 @@ export const findNextLearningStep = (
             whyNow: 'Aktuell lässt sich keine Zahl direkt eintragen (kein Naked oder Hidden Single). Deshalb streichen wir zuerst unmögliche Kandidaten aus den Notizen – oft wird dadurch sofort ein neuer direkter Zug frei.',
             targetIndex: possible[0].index,
             highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
-            sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
-            eliminations: elims
+            sourcePreviews: possible.length === 2
+              ? sourceIndices.map(idx => ({ cellIndex: idx, candidates: [d], highlightDigits: [d] }))
+              : buildSourcePreviews(candidates, sourceIndices, [d]),
+            blockerIndices,
+            rayIndices,
+            eliminations: elims,
+            snyderDigit: possible.length === 2 ? d : undefined
           };
         }
       }
@@ -296,6 +359,8 @@ export const findNextLearningStep = (
         const elims = buildEliminations(candidates, outsideTargets);
         if (elims.length > 0) {
           const sourceIndices = possible.map(p => p.index);
+          const blockedInBlock = emptyBlock.filter(c => !possible.some(p => p.index === c.index));
+          const { blockerIndices, rayIndices } = computeBlockersAndRays(board, d, blockedInBlock);
           return {
             kind: 'ELIMINATE',
             strategyName: 'Zeiger-Paar (Pointing)',
@@ -305,11 +370,54 @@ export const findNextLearningStep = (
             whyNow: 'Aktuell lässt sich keine Zahl direkt eintragen (kein Naked oder Hidden Single). Deshalb streichen wir zuerst unmögliche Kandidaten aus den Notizen – oft wird dadurch sofort ein neuer direkter Zug frei.',
             targetIndex: possible[0].index,
             highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
-            sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
-            eliminations: elims
+            sourcePreviews: possible.length === 2
+              ? sourceIndices.map(idx => ({ cellIndex: idx, candidates: [d], highlightDigits: [d] }))
+              : buildSourcePreviews(candidates, sourceIndices, [d]),
+            blockerIndices,
+            rayIndices,
+            eliminations: elims,
+            snyderDigit: possible.length === 2 ? d : undefined
           };
         }
       }
+    }
+  }
+
+  // 3b. SNYDER-PAAR IM BLOCK (nur 2 mögliche Felder im 3×3-Block -> blaue Paar-Notiz)
+  for (let b = 0; b < 9; b++) {
+    const blockCells = getUnitCells(board, 'block', b);
+    const emptyBlock = blockCells.filter(c => c.value === null);
+
+    for (let d = 1; d <= 9; d++) {
+      if (blockCells.some(c => c.value === d)) continue;
+      const possible = emptyBlock.filter(c => (candidates.get(c.index) || []).includes(d));
+      if (possible.length !== 2) continue;
+
+      const needsSnyder = possible.some(c => !(c.pairNotes || []).includes(d));
+      if (!needsSnyder) continue;
+
+      const sourceIndices = possible.map(p => p.index);
+      const blockedInBlock = emptyBlock.filter(c => !sourceIndices.includes(c.index));
+      const { blockerIndices, rayIndices } = computeBlockersAndRays(board, d, blockedInBlock);
+
+      return {
+        kind: 'SNYDER',
+        strategyName: 'Snyder-Paar (Block-Notiz)',
+        title: `Die ${d} hat in Block ${getBlockName(b)} nur 2 Plätze`,
+        explanation: `In Block ${getBlockName(b)} passt die ${d} ausschließlich in ${formatCellCoord(possible[0].index)} und ${formatCellCoord(possible[1].index)}. Wir merken sie dort als blaues Snyder-Paar vor.`,
+        strategySummary: `Bei der Snyder-Notation trägst du eine Ziffer (${d}) nur dann blau in einem 3×3-Block ein, wenn sie dort genau 2 Plätze hat. Blau bedeutet: „In diesem Block liegt die ${d} auf einem dieser 2 Felder“ – weitere Zahlen können in den Feldern trotzdem noch möglich sein!`,
+        whyNow: 'Aktuell gibt es keinen direkten Treffer und kein Zeiger-Paar. Bevor wir das ganze Brett mit Voll-Notizen füllen, markieren wir wie auf Papier Schritt für Schritt die klaren 2er-Paare im Block.',
+        targetIndex: possible[0].index,
+        highlightIndices: sourceIndices,
+        sourcePreviews: sourceIndices.map(idx => ({
+          cellIndex: idx,
+          candidates: [d],
+          highlightDigits: [d]
+        })),
+        blockerIndices,
+        rayIndices,
+        snyderPair: { cellIndices: [possible[0].index, possible[1].index], digit: d }
+      };
     }
   }
 
@@ -340,6 +448,8 @@ export const findNextLearningStep = (
           const elims = buildEliminations(candidates, outsideTargets);
           if (elims.length > 0) {
             const sourceIndices = possible.map(p => p.index);
+            const blockedInLine = emptyLine.filter(c => !possible.some(p => p.index === c.index));
+            const { blockerIndices, rayIndices } = computeBlockersAndRays(board, d, blockedInLine);
             return {
               kind: 'ELIMINATE',
               strategyName: 'Linien-Block-Reduktion (Claiming)',
@@ -350,6 +460,8 @@ export const findNextLearningStep = (
               targetIndex: possible[0].index,
               highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
               sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
+              blockerIndices,
+              rayIndices,
               eliminations: elims
             };
           }
