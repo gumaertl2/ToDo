@@ -1,9 +1,11 @@
 // src/features/Sudoku/components/SudokuBoard.tsx
+// [2026-12-16] - UX-IMPROVEMENT: Coach-Vorschau differenziert nun Muster-Zellen (Amber + Ziffer-Highlight) und Streich-Zellen (Rose + rot durchgestrichene Kandidaten).
 // [2026-12-15] - FEATURE: Coach-Zielzelle & Hilfszellen-Markierung (emerald) für den Lern-Coach ergänzt.
 // [2026-10-27] - FEATURE: Zwillingspaar-Notizen (pairNotes) im 3x3-Notizgitter in kräftigem Blau & fett dargestellt.
 // [2026-10-23] - UX-FIX: Deselect-Klick auf den Hintergrund (onClick(null)) und stopPropagation für Child-Elemente.
 import React from 'react';
 import type { CellData } from '../hooks/useSudokuGame';
+import type { CoachElimination, CoachSourcePreview } from '../utils/sudokuCoach';
 
 interface SudokuBoardProps {
   board: CellData[];
@@ -19,6 +21,8 @@ interface SudokuBoardProps {
   onToggleColMemo: (col: number) => void;
   coachTargetIndex?: number | null;
   coachHighlightIndices?: number[];
+  coachSourcePreviews?: CoachSourcePreview[];
+  coachEliminations?: CoachElimination[];
 }
 
 export const SudokuBoard: React.FC<SudokuBoardProps> = ({
@@ -35,10 +39,18 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   onToggleColMemo,
   coachTargetIndex = null,
   coachHighlightIndices = [],
+  coachSourcePreviews = [],
+  coachEliminations = [],
 }) => {
   const selectedRow = selectedCell !== null ? Math.floor(selectedCell / 9) : null;
   const selectedCol = selectedCell !== null ? selectedCell % 9 : null;
   const selectedBlock = selectedCell !== null ? Math.floor(selectedRow! / 3) * 3 + Math.floor(selectedCol! / 3) : null;
+  const sourcePreviewMap = new Map<number, CoachSourcePreview>(
+    coachSourcePreviews.map((item) => [item.cellIndex, item])
+  );
+  const elimMap = new Map<number, CoachElimination>(
+    coachEliminations.map((item) => [item.cellIndex, item])
+  );
 
   return (
     <div 
@@ -128,14 +140,22 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
             const isSelected = cell.index === selectedCell;
             const isCrosshair = !isSelected && selectedCell !== null && (cell.row === selectedRow || cell.col === selectedCol || cell.block === selectedBlock);
             const isHighlightedNumber = activeHighlightNumber !== null && cell.value === activeHighlightNumber;
+            const elimPreview = elimMap.get(cell.index);
+            const sourcePreview = sourcePreviewMap.get(cell.index);
+            const isCoachElim = Boolean(elimPreview);
+            const isCoachSource = !isCoachElim && Boolean(sourcePreview);
             const isCoachTarget = coachTargetIndex === cell.index;
-            const isCoachHighlight = !isCoachTarget && coachHighlightIndices.includes(cell.index);
+            const isCoachHighlight = !isCoachTarget && !isCoachElim && !isCoachSource && coachHighlightIndices.includes(cell.index);
             
             let bgClass = 'bg-white';
             if (cell.isConflict) {
               bgClass = 'bg-red-200';
             } else if (isSelected) {
               bgClass = 'bg-blue-300';
+            } else if (isCoachElim) {
+              bgClass = 'bg-rose-50 ring-2 ring-inset ring-rose-300';
+            } else if (isCoachSource) {
+              bgClass = 'bg-amber-100 ring-2 ring-inset ring-amber-500';
             } else if (isCoachTarget) {
               bgClass = 'bg-emerald-200 ring-2 ring-inset ring-emerald-600';
             } else if (isCoachHighlight) {
@@ -171,21 +191,36 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
                 {cell.value ? (
                   <span>{cell.value}</span>
                 ) : (
-                  cell.notes.length > 0 && (
+                  (cell.notes.length > 0 || elimPreview || sourcePreview) && (
                     <div className="absolute inset-0.5 grid grid-cols-3 grid-rows-3 text-[9px] sm:text-[10px] leading-none font-normal text-slate-500">
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => {
-                        const hasNote = cell.notes.includes(n);
-                        const isPairNote = hasNote && (cell.pairNotes?.includes(n) ?? false);
+                        const baseNotes = cell.notes.length > 0
+                          ? cell.notes
+                          : elimPreview
+                            ? [...elimPreview.remainingCandidates, ...elimPreview.digits]
+                            : sourcePreview
+                              ? sourcePreview.candidates
+                              : [];
+                        const isElimDigit = elimPreview?.digits.includes(n) ?? false;
+                        const isSourceDigit = !isElimDigit && (sourcePreview?.highlightDigits.includes(n) ?? false);
+                        const hasNote = baseNotes.includes(n) || isElimDigit || isSourceDigit;
+                        const isPairNote = cell.notes.includes(n) && (cell.pairNotes?.includes(n) ?? false);
+
+                        let noteClass = 'text-slate-500 font-normal';
+                        if (isElimDigit) {
+                          noteClass = 'text-red-600 font-black line-through bg-red-100 rounded-sm';
+                        } else if (isSourceDigit) {
+                          noteClass = 'text-amber-950 font-black bg-amber-300/80 rounded-sm';
+                        } else if (isPairNote) {
+                          noteClass = isSelected
+                            ? 'text-blue-900 font-black scale-110'
+                            : 'text-blue-600 font-black scale-110';
+                        }
+
                         return (
                           <div
                             key={n}
-                            className={`flex items-center justify-center ${
-                              isPairNote
-                                ? isSelected
-                                  ? 'text-blue-900 font-black scale-110'
-                                  : 'text-blue-600 font-black scale-110'
-                                : 'text-slate-500 font-normal'
-                            }`}
+                            className={`flex items-center justify-center ${noteClass}`}
                           >
                             {hasNote ? n : ''}
                           </div>

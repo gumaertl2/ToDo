@@ -50,6 +50,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   const [coachStep, setCoachStep] = useState<SudokuCoachStep | null>(null);
   const [coachEliminations, setCoachEliminations] = useState<Record<number, number[]>>({});
   const [pendingCoachRefresh, setPendingCoachRefresh] = useState<boolean>(false);
+  const [showCoachDetails, setShowCoachDetails] = useState<boolean>(false);
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   
   const clubStore = useClubStore() as any;
@@ -267,8 +268,11 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
       setPendingCoachRefresh(false);
       const next = findNextLearningStep(game.board, coachEliminations);
       setCoachStep(next);
-      if (next && next.targetIndex >= 0) {
+      setShowCoachDetails(false);
+      if (next && next.kind !== 'ELIMINATE' && next.targetIndex >= 0) {
         game.handleSelectCell(next.targetIndex);
+      } else {
+        game.handleSelectCell(null);
       }
       return;
     }
@@ -286,15 +290,19 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
     if (game.status !== 'playing' || gameMode !== 'practice') return;
     if (coachStep) {
       setCoachStep(null);
+      setShowCoachDetails(false);
       return;
     }
     const step = findNextLearningStep(game.board, coachEliminations);
     setCoachStep(step);
+    setShowCoachDetails(false);
     if (step) {
       game.markCoachUsed();
     }
-    if (step && step.targetIndex >= 0) {
+    if (step && step.kind !== 'ELIMINATE' && step.targetIndex >= 0) {
       game.handleSelectCell(step.targetIndex);
+    } else {
+      game.handleSelectCell(null);
     }
   };
 
@@ -314,7 +322,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
         nextElims[elim.cellIndex] = Array.from(new Set([...prev, ...elim.digits]));
       }
       setCoachEliminations(nextElims);
-      game.applyCoachEliminations(coachStep.eliminations);
+      game.applyCoachEliminations(coachStep.eliminations, coachStep.sourcePreviews || []);
       setPendingCoachRefresh(true);
       return;
     }
@@ -635,8 +643,14 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 missingInCols={game.missingInCols}
                 onToggleRowMemo={game.toggleRowMemo}
                 onToggleColMemo={game.toggleColMemo}
-                coachTargetIndex={gameMode === 'practice' && coachStep && coachStep.targetIndex >= 0 ? coachStep.targetIndex : null}
+                coachTargetIndex={
+                  gameMode === 'practice' && coachStep && coachStep.kind !== 'ELIMINATE' && coachStep.targetIndex >= 0
+                    ? coachStep.targetIndex
+                    : null
+                }
                 coachHighlightIndices={gameMode === 'practice' && coachStep ? coachStep.highlightIndices : []}
+                coachSourcePreviews={gameMode === 'practice' && coachStep?.sourcePreviews ? coachStep.sourcePreviews : []}
+                coachEliminations={gameMode === 'practice' && coachStep?.eliminations ? coachStep.eliminations : []}
               />
 
               {gameMode === 'practice' && coachStep && (
@@ -664,7 +678,42 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                       ✕
                     </button>
                   </div>
-                  <p className="text-xs leading-relaxed opacity-90 mb-2.5">{coachStep.explanation}</p>
+                  <p className="text-xs leading-relaxed opacity-90 mb-2">{coachStep.explanation}</p>
+
+                  {coachStep.kind === 'ELIMINATE' && (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-700 mb-2">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-300 border border-amber-500 inline-block" />
+                        Muster / Ursache
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-rose-100 border border-rose-400 inline-block" />
+                        Wird gestrichen (rot)
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mb-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCoachDetails((prev) => !prev)}
+                      className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 flex items-center gap-1"
+                    >
+                      <span>ℹ️ Was ist das &amp; warum machen wir das jetzt?</span>
+                      <span>{showCoachDetails ? '▴' : '▾'}</span>
+                    </button>
+                    {showCoachDetails && (
+                      <div className="mt-1.5 rounded-xl bg-white/80 border border-emerald-200/80 p-2.5 text-[11px] leading-relaxed text-slate-700 space-y-1.5">
+                        <p>
+                          <span className="font-bold text-slate-900">Strategie:</span> {coachStep.strategySummary}
+                        </p>
+                        <p>
+                          <span className="font-bold text-slate-900">Warum jetzt?</span> {coachStep.whyNow}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-end gap-2">
                     {(coachStep.kind === 'PLACE' || coachStep.kind === 'FALLBACK') && coachStep.targetDigit !== undefined && (
                       <button

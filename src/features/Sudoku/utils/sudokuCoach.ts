@@ -1,3 +1,4 @@
+// [2026-12-16] - UX-IMPROVEMENT: CoachSourcePreview (Muster-Zellen inkl. Kandidaten & Highlight-Ziffern) sowie strategySummary + whyNow für alle Strategien ergänzt.
 // [2026-12-15] [16:43] - FEATURE: Live-Strategie-Coach für den Sudoku-Übungsmodus (7 logische Strategien: Naked/Hidden Single, Zeiger-Paar, Claiming, Naked/Hidden Pair, X-Wing inkl. Notizen-Bereinigung & Schritt-für-Schritt-Erklärung).
 // src/features/Sudoku/utils/sudokuCoach.ts
 import type { CellData } from '../hooks/useSudokuGame';
@@ -10,17 +11,29 @@ export interface CoachElimination {
   remainingCandidates: number[];
 }
 
+export interface CoachSourcePreview {
+  cellIndex: number;
+  candidates: number[];
+  highlightDigits: number[];
+}
+
 export interface SudokuCoachStep {
   kind: CoachStepKind;
   strategyName: string;
   title: string;
   explanation: string;
+  /** Allgemeine Erklärung der Strategie */
+  strategySummary: string;
+  /** Warum der Coach genau diesen Schritt jetzt vorschlägt */
+  whyNow: string;
   /** Primär betroffene Zelle (z. B. Zielfeld beim Setzen oder erstes betroffenes Feld) */
   targetIndex: number;
   /** Einzutragende Ziffer bei PLACE oder FALLBACK */
   targetDigit?: number;
   /** Mitbeteiligte Zellen (z. B. Paar-Partner, Block-/Linienzellen) */
   highlightIndices: number[];
+  /** Muster-/Ursache-Zellen inkl. Kandidaten-Vorschau bei ELIMINATE */
+  sourcePreviews?: CoachSourcePreview[];
   /** Zu streichende Kandidaten bei ELIMINATE */
   eliminations?: CoachElimination[];
 }
@@ -129,6 +142,18 @@ const buildEliminations = (
   return result;
 };
 
+const buildSourcePreviews = (
+  candidates: Map<number, number[]>,
+  cellIndices: number[],
+  highlightDigits: number[]
+): CoachSourcePreview[] => {
+  return cellIndices.map(cellIndex => ({
+    cellIndex,
+    candidates: candidates.get(cellIndex) || [],
+    highlightDigits
+  }));
+};
+
 /**
  * Analysiert das aktuelle Sudoku-Brett und liefert den leichtesten nächsten logischen Schritt
  * (inkl. deutscher Erklärung und Markierung der beteiligten Felder).
@@ -147,6 +172,8 @@ export const findNextLearningStep = (
       strategyName: 'Brett-Prüfung',
       title: 'Zuerst falsche Zahlen korrigieren',
       explanation: `${wrongCells.length === 1 ? 'Ein eingetragenes Feld' : `${wrongCells.length} eingetragene Felder`} passt nicht zur Lösung (z. B. ${formatCellCoord(wrongCells[0].index)}). Nutze „🛟 Retten“ oder korrigiere das markierte Feld, sonst greifen die Logik-Strategien falsch.`,
+      strategySummary: 'Der Coach prüft zuerst, ob alle bisher gesetzten Ziffern zur Lösung passen.',
+      whyNow: 'Solange mindestens eine falsche Zahl auf dem Brett steht, blockiert sie gültige Kandidaten und jede weitere Logik-Analyse würde falsche Schlüsse ziehen.',
       targetIndex: wrongCells[0].index,
       highlightIndices: wrongCells.map(c => c.index)
     };
@@ -175,6 +202,8 @@ export const findNextLearningStep = (
         strategyName: 'Einziger Kandidat (Naked Single)',
         title: `Feld ${formatCellCoord(cell.index)} lässt nur eine Zahl zu`,
         explanation: `In ${formatCellCoord(cell.index)} (Block ${getBlockName(cell.block)}) sind durch Zeile ${cell.row + 1}, Spalte ${cell.col + 1} und den Block bereits 8 von 9 Ziffern belegt. Es bleibt ausschließlich die ${digit} übrig.`,
+        strategySummary: 'Beim Naked Single (Einziger Kandidat) schließt du für ein einzelnes Feld alle Ziffern aus, die bereits in derselben Zeile, Spalte oder demselben 3×3-Block stehen. Bleibt nur 1 Ziffer übrig, ist sie sicher.',
+        whyNow: 'Das ist die einfachste und direkteste Methode: Du kannst sofort eine endgültige Zahl eintragen, ohne erst Notizen zu reduzieren.',
         targetIndex: cell.index,
         targetDigit: digit,
         highlightIndices: blockingPeers
@@ -200,6 +229,8 @@ export const findNextLearningStep = (
             strategyName: 'Versteckter Einzelgänger (Hidden Single)',
             title: `Die ${d} hat in ${unitLabel(unitType, u)} nur 1 Platz`,
             explanation: `In ${unitLabel(unitType, u)} fehlt noch die ${d}. Alle anderen leeren Felder dieser Einheit sind bereits durch kreuzende Zeilen, Spalten oder Blöcke für die ${d} blockiert – sie passt nur in ${formatCellCoord(target.index)}.`,
+            strategySummary: 'Beim Hidden Single (Versteckter Einzelgänger) schaust du auf eine ganze Einheit (Block, Zeile oder Spalte) und prüfst, wo eine fehlende Ziffer überhaupt noch hinpasst. Gibt es nur noch 1 mögliches Feld, gehört sie genau dorthin – auch wenn in diesem Feld theoretisch noch andere Kandidaten stehen.',
+            whyNow: 'Es gibt aktuell kein Feld mehr mit nur einem einzigen Kandidaten (Naked Single). Über den Blick auf die ganze Einheit lässt sich die nächste Zahl aber direkt sicher eintragen.',
             targetIndex: target.index,
             targetDigit: d,
             highlightIndices: unitIndices
@@ -233,13 +264,17 @@ export const findNextLearningStep = (
 
         const elims = buildEliminations(candidates, outsideTargets);
         if (elims.length > 0) {
+          const sourceIndices = possible.map(p => p.index);
           return {
             kind: 'ELIMINATE',
             strategyName: 'Zeiger-Paar (Pointing)',
             title: `Die ${d} zeigt in Block ${getBlockName(b)} auf Zeile ${targetRow + 1}`,
             explanation: `In Block ${getBlockName(b)} kommt die ${d} ausschließlich in Zeile ${targetRow + 1} vor (${possible.map(p => formatCellCoord(p.index)).join(', ')}). Daher kann die ${d} im restlichen Teil von Zeile ${targetRow + 1} gestrichen werden.`,
+            strategySummary: `Beim Zeiger-Paar (Pointing) liegt eine fehlende Ziffer (${d}) innerhalb eines 3×3-Blocks nur noch in einer einzigen Zeile (oder Spalte). Weil die ${d} in diesem Block zwingend auf einem der gelben Felder stehen muss, „zeigt“ sie entlang dieser Linie und sperrt die ${d} für den Rest der Zeile außerhalb des Blocks.`,
+            whyNow: 'Aktuell lässt sich keine Zahl direkt eintragen (kein Naked oder Hidden Single). Deshalb streichen wir zuerst unmögliche Kandidaten aus den Notizen – oft wird dadurch sofort ein neuer direkter Zug frei.',
             targetIndex: possible[0].index,
-            highlightIndices: [...possible.map(p => p.index), ...elims.map(e => e.cellIndex)],
+            highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+            sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
             eliminations: elims
           };
         }
@@ -260,13 +295,17 @@ export const findNextLearningStep = (
 
         const elims = buildEliminations(candidates, outsideTargets);
         if (elims.length > 0) {
+          const sourceIndices = possible.map(p => p.index);
           return {
             kind: 'ELIMINATE',
             strategyName: 'Zeiger-Paar (Pointing)',
             title: `Die ${d} zeigt in Block ${getBlockName(b)} auf Spalte ${targetCol + 1}`,
             explanation: `In Block ${getBlockName(b)} kommt die ${d} ausschließlich in Spalte ${targetCol + 1} vor (${possible.map(p => formatCellCoord(p.index)).join(', ')}). Daher kann die ${d} im restlichen Teil von Spalte ${targetCol + 1} gestrichen werden.`,
+            strategySummary: `Beim Zeiger-Paar (Pointing) liegt eine fehlende Ziffer (${d}) innerhalb eines 3×3-Blocks nur noch in einer einzigen Spalte (oder Zeile). Weil die ${d} in diesem Block zwingend auf einem der gelben Felder stehen muss, „zeigt“ sie entlang dieser Spalte und sperrt die ${d} für den Rest der Spalte außerhalb des Blocks.`,
+            whyNow: 'Aktuell lässt sich keine Zahl direkt eintragen (kein Naked oder Hidden Single). Deshalb streichen wir zuerst unmögliche Kandidaten aus den Notizen – oft wird dadurch sofort ein neuer direkter Zug frei.',
             targetIndex: possible[0].index,
-            highlightIndices: [...possible.map(p => p.index), ...elims.map(e => e.cellIndex)],
+            highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+            sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
             eliminations: elims
           };
         }
@@ -300,13 +339,17 @@ export const findNextLearningStep = (
 
           const elims = buildEliminations(candidates, outsideTargets);
           if (elims.length > 0) {
+            const sourceIndices = possible.map(p => p.index);
             return {
               kind: 'ELIMINATE',
               strategyName: 'Linien-Block-Reduktion (Claiming)',
               title: `${unitLabel(lineType, u)} bindet die ${d} in Block ${getBlockName(targetBlock)}`,
               explanation: `In ${unitLabel(lineType, u)} liegt die ${d} ausschließlich innerhalb von Block ${getBlockName(targetBlock)}. Deshalb wird die ${d} in allen anderen Feldern dieses Blocks ausgeschlossen.`,
+              strategySummary: `Bei Claiming (Umkehrung des Zeiger-Paars) passt eine Ziffer (${d}) innerhalb einer ganzen Zeile oder Spalte nur noch in einen einzigen 3×3-Block. Da die ${d} in dieser Linie genau dort liegen muss, „beansprucht“ sie die Ziffer für sich – im restlichen Block darf sie nicht mehr vorkommen.`,
+              whyNow: 'Es gibt aktuell weder direkte Einer noch ein Zeiger-Paar. Durch das Bereinigen der Block-Notizen verkleinern wir die Auswahl für die nächsten Schritte.',
               targetIndex: possible[0].index,
-              highlightIndices: [...possible.map(p => p.index), ...elims.map(e => e.cellIndex)],
+              highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+              sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
               eliminations: elims
             };
           }
@@ -341,13 +384,17 @@ export const findNextLearningStep = (
 
           const elims = buildEliminations(candidates, otherTargets);
           if (elims.length > 0) {
+            const sourceIndices = [c1.index, c2.index];
             return {
               kind: 'ELIMINATE',
               strategyName: 'Zwillings-Paar (Naked Pair)',
               title: `Paar {${pairDigits[0]}, ${pairDigits[1]}} in ${unitLabel(unitType, u)}`,
               explanation: `Die Felder ${formatCellCoord(c1.index)} und ${formatCellCoord(c2.index)} haben in ${unitLabel(unitType, u)} exakt dieselben zwei Möglichkeiten (${pairDigits[0]} und ${pairDigits[1]}). Damit sind ${pairDigits[0]} und ${pairDigits[1]} für alle anderen Felder dieser Einheit gesperrt.`,
+              strategySummary: `Beim Zwillings-Paar (Naked Pair) teilen sich zwei Felder in derselben Einheit exakt dieselben zwei Kandidaten (${pairDigits[0]} und ${pairDigits[1]}). Egal wie herum sie am Ende verteilt sind – diese beiden Zahlen sind für die beiden gelben Felder reserviert und fallen in allen anderen Feldern der Einheit weg.`,
+              whyNow: 'Direkte Züge und Linien-Block-Ausschlüsse reichen gerade nicht weiter. Mit diesem Paar reduzieren wir gezielt mehrere Felder auf einmal.',
               targetIndex: c1.index,
               highlightIndices: [c1.index, c2.index, ...elims.map(e => e.cellIndex)],
+              sourcePreviews: buildSourcePreviews(candidates, sourceIndices, pairDigits),
               eliminations: elims
             };
           }
@@ -387,13 +434,17 @@ export const findNextLearningStep = (
 
           const elims = buildEliminations(candidates, targets);
           if (elims.length > 0) {
+            const sourceIndices = [p1[0], p1[1]];
             return {
               kind: 'ELIMINATE',
               strategyName: 'Verstecktes Paar (Hidden Pair)',
               title: `Verstecktes Paar {${d1}, ${d2}} in ${unitLabel(unitType, u)}`,
               explanation: `In ${unitLabel(unitType, u)} kommen die Ziffern ${d1} und ${d2} nur noch in den beiden Feldern ${formatCellCoord(p1[0])} und ${formatCellCoord(p1[1])} vor. Alle anderen Notizen in diesen zwei Feldern können daher gestrichen werden.`,
+              strategySummary: `Beim Versteckten Paar (Hidden Pair) verstecken sich zwei Ziffern (${d1} und ${d2}) zwischen vielen anderen Notizen – kommen aber in dieser Einheit nirgendwo sonst vor als in diesen beiden Feldern. Da beide Felder damit für ${d1} und ${d2} reserviert sind, müssen alle anderen Kandidaten dort raus.`,
+              whyNow: 'Einfachere Strategien greifen aktuell nicht. Durch das Freilegen dieses Paars entsteht oft sofort ein Naked Pair oder sogar ein direkter Treffer.',
               targetIndex: p1[0],
-              highlightIndices: [p1[0], p1[1]],
+              highlightIndices: sourceIndices,
+              sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d1, d2]),
               eliminations: elims
             };
           }
@@ -447,13 +498,17 @@ export const findNextLearningStep = (
           if (elims.length > 0) {
             const pLabel = primary === 'row' ? 'Zeilen' : 'Spalten';
             const sLabel = secondary === 'row' ? 'Zeilen' : 'Spalten';
+            const sourceIndices = [...l1.cells, ...l2.cells];
             return {
               kind: 'ELIMINATE',
               strategyName: 'X-Wing',
               title: `X-Wing für die ${d} (${pLabel} ${l1.lineIdx + 1} & ${l2.lineIdx + 1})`,
               explanation: `In den ${pLabel} ${l1.lineIdx + 1} und ${l2.lineIdx + 1} passt die ${d} jeweils nur in genau dieselben zwei ${sLabel} (${secA + 1} und ${secB + 1}). Dadurch bildet sie ein Rechteck und kann in allen anderen Feldern der ${sLabel} ${secA + 1} und ${secB + 1} gestrichen werden.`,
+              strategySummary: `Ein X-Wing entsteht, wenn eine Ziffer (${d}) in zwei ${pLabel} jeweils nur auf exakt denselben zwei ${sLabel} möglich ist – die vier Felder bilden ein Rechteck. Egal welche der beiden Diagonalen gilt: In den ${sLabel} ${secA + 1} und ${secB + 1} ist die ${d} damit fest vergeben und wird überall sonst gestrichen.`,
+              whyNow: 'Alle einfacheren Block- und Paar-Strategien sind ausgeschöpft. Der X-Wing ist eine starke Profi-Technik, um bei schweren Sudokus den Knoten zu lösen.',
               targetIndex: l1.cells[0],
-              highlightIndices: [...l1.cells, ...l2.cells, ...elims.map(e => e.cellIndex)],
+              highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+              sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [d]),
               eliminations: elims
             };
           }
@@ -478,6 +533,8 @@ export const findNextLearningStep = (
     strategyName: 'Experten-Kette',
     title: `Direkter Hinweis für ${formatCellCoord(bestCell.index)}`,
     explanation: `Hier greift keine der 7 Standard-Strategien direkt (es wäre eine längere Verkettung nötig). In ${formatCellCoord(bestCell.index)} gehört laut Lösung die ${bestCell.solution}.`,
+    strategySummary: 'Bei sehr schweren Sudokus braucht es manchmal mehrstufige Alternativketten (z. B. XY-Wing oder Coloring), die über die 7 Grundstrategien hinausgehen.',
+    whyNow: 'Keine der 7 Standard-Strategien liefert hier noch einen direkten Zug oder Ausschluss, deshalb hilft der Coach mit einer Lösungszahl über diese Engstelle hinweg.',
     targetIndex: bestCell.index,
     targetDigit: bestCell.solution,
     highlightIndices: []

@@ -13,7 +13,7 @@
 // [2026-10-23] - UX-FEATURE: Auto-Deselect nach Zahleneingabe für flüssigen Gelb-Modus & Toggle-Löschen deaktiviert.
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getSudoku } from 'sudoku-gen';
-import type { CoachElimination } from '../utils/sudokuCoach';
+import type { CoachElimination, CoachSourcePreview } from '../utils/sudokuCoach';
 
 export type SudokuDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export type GameStatus = 'idle' | 'playing' | 'paused' | 'won';
@@ -494,28 +494,46 @@ export const useSudokuGame = () => {
     setActiveHighlightNumber(digit);
   }, [status, board, savedGameMode, checkWinCondition]);
 
-  const applyCoachEliminations = useCallback((eliminations: CoachElimination[]) => {
+  const applyCoachEliminations = useCallback((
+    eliminations: CoachElimination[],
+    sourcePreviews: CoachSourcePreview[] = []
+  ) => {
     if (status !== 'playing' || eliminations.length === 0) return;
 
     const elimMap = new Map<number, CoachElimination>(
       eliminations.map((item) => [item.cellIndex, item])
     );
+    const sourceMap = new Map<number, CoachSourcePreview>(
+      sourcePreviews.map((item) => [item.cellIndex, item])
+    );
 
     const newBoard = board.map((cell) => {
+      if (cell.value !== null) return cell;
+
       const elim = elimMap.get(cell.index);
-      if (!elim || cell.value !== null) return cell;
+      if (elim) {
+        const updatedNotes = cell.notes.length > 0
+          ? cell.notes.filter((d) => !elim.digits.includes(d))
+          : [...elim.remainingCandidates];
 
-      const updatedNotes = cell.notes.length > 0
-        ? cell.notes.filter((d) => !elim.digits.includes(d))
-        : [...elim.remainingCandidates];
+        const updatedPairNotes = (cell.pairNotes || []).filter((d) => !elim.digits.includes(d));
 
-      const updatedPairNotes = (cell.pairNotes || []).filter((d) => !elim.digits.includes(d));
+        return {
+          ...cell,
+          notes: updatedNotes,
+          pairNotes: updatedPairNotes,
+        };
+      }
 
-      return {
-        ...cell,
-        notes: updatedNotes,
-        pairNotes: updatedPairNotes,
-      };
+      const source = sourceMap.get(cell.index);
+      if (source && cell.notes.length === 0) {
+        return {
+          ...cell,
+          notes: [...source.candidates],
+        };
+      }
+
+      return cell;
     });
 
     setBoard(newBoard);
