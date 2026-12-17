@@ -82,6 +82,7 @@ export interface RolePermissions {
   manageCalendarSetup: boolean;
   manageEvents: boolean;
   
+  arcadeOnly?: boolean;
   deleteAnyItem: boolean;
 }
 

@@ -2,6 +2,7 @@
 // src/features/Reports/ReportsDashboardTab.tsx
 import React, { useMemo } from 'react';
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import { CheckCircle, Clock, AlertTriangle, Target, Users, FolderSearch } from 'lucide-react';
 
 interface ReportsDashboardTabProps {
@@ -13,7 +14,7 @@ export const ReportsDashboardTab: React.FC<ReportsDashboardTabProps> = ({
   selectedSeriesId, 
   setSelectedSeriesId 
 }) => {
-  const { tasks, users, events } = useClubStore();
+  const { tasks, users, events, roleProfiles } = useClubStore();
 
   const trulyActiveTasks = useMemo(() => {
     return tasks.filter(t => {
@@ -31,7 +32,9 @@ export const ReportsDashboardTab: React.FC<ReportsDashboardTabProps> = ({
   }, [tasks, events]);
 
   const workloadData = useMemo(() => {
-    return users.map(u => {
+    return users
+      .filter(u => !isArcadeOnlyUser(u, roleProfiles))
+      .map(u => {
       let open = 0, inProgress = 0, done = 0;
       trulyActiveTasks.forEach(t => {
         if (t.assigneeUserIds?.includes(u.id)) {
@@ -42,7 +45,7 @@ export const ReportsDashboardTab: React.FC<ReportsDashboardTabProps> = ({
       });
       return { name: u.name, rolle: u.amt || u.rolle || 'Ohne Amt', open, inProgress, done, total: open + inProgress + done };
     }).filter(d => d.total > 0).sort((a, b) => (b.open + b.inProgress) - (a.open + a.inProgress));
-  }, [trulyActiveTasks, users]);
+  }, [trulyActiveTasks, users, roleProfiles]);
 
   const agingTasks = useMemo(() => {
     return trulyActiveTasks

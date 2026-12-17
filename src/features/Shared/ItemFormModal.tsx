@@ -16,6 +16,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom'; 
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import type { AgendaItem, ItemType, ItemStatus } from '../../core/types/models';
 import { X, Save, ChevronLeft, Copy, Calendar, FolderTree, CheckCircle2 } from 'lucide-react';
 import { RichTextEditor } from './RichText';
@@ -506,7 +507,9 @@ export const ItemFormModal: React.FC<Props> = ({ isOpen, onClose, onSave, existi
             <div className="bg-purple-50/50 p-3 rounded-lg border border-purple-100">
               <label className="block text-xs font-bold text-purple-900 mb-2">Abgestimmt mit (Optional)</label>
               <div className="flex flex-wrap gap-1.5">
-                {useClubStore.getState().users.map(u => (
+                {useClubStore.getState().users
+                  .filter(u => !isArcadeOnlyUser(u, useClubStore.getState().roleProfiles))
+                  .map(u => (
                   <label key={u.id} className="flex items-center p-1.5 bg-white border border-purple-200 rounded text-[11px] cursor-pointer hover:bg-purple-50 shadow-sm">
                     <input type="checkbox" disabled={isReadOnly} checked={approvedBy.includes(u.id)} onChange={() => toggleArray(approvedBy, setApprovedBy, u.id)} className="mr-1.5 accent-purple-600 w-3 h-3" />
                     <span className="font-medium">{u.name}</span>

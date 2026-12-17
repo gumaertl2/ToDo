@@ -1,35 +1,45 @@
+// [2026-12-17] - FEATURE: 'arcadeOnlyMode' für reine Spiele-Gäste ('pro-arcade') ohne Rollen-/Vereins-Auswahl ergänzt.
 // 2026-04-18 21:00 - FIX: Rollback auf die bewährte, stabile Speicher-Logik & Original-Texte
 // 2026-05-13 19:20 - BUGFIX: Vercel TS2322 (Unbekannte Properties im UserPermissions-Fallback) entfernt.
 // src/features/Users/UserFormModal.tsx
 import React, { useState, useEffect } from 'react';
 import { useClubStore } from '../../store/useClubStore';
+import { ARCADE_ONLY_PROFILE_ID } from '../../core/utils/arcadeAccess';
 import type { User } from '../../core/types/models';
-import { X, Save, Lock, AlertCircle } from 'lucide-react';
+import { X, Save, Lock, AlertCircle, Gamepad2 } from 'lucide-react';
 
 interface Props {
   onClose: () => void;
   existingUser?: User;
+  arcadeOnlyMode?: boolean;
 }
 
-export const UserFormModal: React.FC<Props> = ({ onClose, existingUser }) => {
+export const UserFormModal: React.FC<Props> = ({ onClose, existingUser, arcadeOnlyMode = false }) => {
   const { createUser, updateUser, roleProfiles, groups, users } = useClubStore();
+  const isArcadeMode = Boolean(arcadeOnlyMode || existingUser?.roleProfileId === ARCADE_ONLY_PROFILE_ID);
   
   const [name, setName] = useState(existingUser?.name || '');
   const [email, setEmail] = useState(existingUser?.email || '');
   const [amt, setAmt] = useState(existingUser?.amt || '');
   const [telefon, setTelefon] = useState(existingUser?.telefon || '');
   
-  const [roleProfileId, setRoleProfileId] = useState<string>(existingUser?.roleProfileId || '');
+  const [roleProfileId, setRoleProfileId] = useState<string>(
+    isArcadeMode ? ARCADE_ONLY_PROFILE_ID : (existingUser?.roleProfileId || '')
+  );
   const [groupIds, setGroupIds] = useState<string[]>(existingUser?.groupIds || []);
 
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (isArcadeMode) {
+      setRoleProfileId(ARCADE_ONLY_PROFILE_ID);
+      return;
+    }
     if (!roleProfileId && roleProfiles.length > 0) {
       setRoleProfileId(roleProfiles[0].id);
     }
-  }, [roleProfiles, roleProfileId]);
+  }, [roleProfiles, roleProfileId, isArcadeMode]);
 
   const toggleGroup = (id: string) => {
     setGroupIds((prev) => (prev || []).includes(id) ? (prev || []).filter(g => g !== id) : [...(prev || []), id]);
@@ -72,18 +82,22 @@ export const UserFormModal: React.FC<Props> = ({ onClose, existingUser }) => {
     setIsSaving(true); 
     setError(null);
 
-    const selectedGroupNames = groups.filter(g => groupIds.includes(g.id)).map(g => g.name).join(', ');
+    const effectiveRoleProfileId = isArcadeMode ? ARCADE_ONLY_PROFILE_ID : roleProfileId;
+    const effectiveGroupIds = isArcadeMode ? [] : (groupIds || []);
+    const selectedGroupNames = isArcadeMode
+      ? ''
+      : groups.filter(g => effectiveGroupIds.includes(g.id)).map(g => g.name).join(', ');
 
     const userData: User = {
       id: existingUser?.id || `user-${Date.now()}`,
       schemaVersion: '1.0',
       name: name.trim(), 
       email: email.trim(), 
-      rolle: selectedGroupNames || 'Mitglied', 
-      amt: amt.trim(),
-      telefon: telefon.trim(),
-      groupIds: groupIds || [], 
-      roleProfileId: roleProfileId,
+      rolle: isArcadeMode ? 'Spiele-Gast' : (selectedGroupNames || 'Mitglied'), 
+      amt: isArcadeMode ? '' : amt.trim(),
+      telefon: isArcadeMode ? '' : telefon.trim(),
+      groupIds: effectiveGroupIds, 
+      roleProfileId: effectiveRoleProfileId,
       permissions: existingUser?.permissions || {
         canUpdateTaskStatus: false, canManageComments: false, canDeleteAnyTask: false,
         canManageUsers: false, canManageRoles: false
@@ -108,7 +122,11 @@ export const UserFormModal: React.FC<Props> = ({ onClose, existingUser }) => {
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="p-6 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-xl font-bold text-gray-900">{existingUser ? 'App-Nutzer bearbeiten' : 'App-Nutzer anlegen'}</h2>
+          <h2 className="text-xl font-bold text-gray-900">
+            {isArcadeMode
+              ? (existingUser ? 'Spiele-Gast bearbeiten' : 'Spiele-Gast anlegen')
+              : (existingUser ? 'App-Nutzer bearbeiten' : 'App-Nutzer anlegen')}
+          </h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600" disabled={isSaving}>
             <X className="w-6 h-6" />
           </button>
@@ -129,7 +147,9 @@ export const UserFormModal: React.FC<Props> = ({ onClose, existingUser }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-medium text-gray-700 mb-1">Name *</label>
+              <label className="block font-medium text-gray-700 mb-1">
+                {isArcadeMode ? 'Name / Hall-of-Fame-Alias *' : 'Name *'}
+              </label>
               <input 
                 type="text" 
                 required 
@@ -151,63 +171,75 @@ export const UserFormModal: React.FC<Props> = ({ onClose, existingUser }) => {
               />
             </div>
             
-            <div className="md:col-span-2 bg-gray-50 p-4 rounded-lg border border-gray-200 mt-2">
-              <label className="block font-bold text-gray-900 mb-1">App-Rechte-Profil *</label>
-              <p className="text-xs text-gray-500 mb-3">Bestimmt, welche Menüs und Buttons diese Person in der App sehen und anklicken darf.</p>
-              <select 
-                value={roleProfileId} 
-                onChange={(e) => setRoleProfileId(e.target.value)} 
-                disabled={isSaving} 
-                className="w-full p-2 border border-blue-300 rounded focus:ring-blue-500 font-bold text-blue-800 outline-none disabled:opacity-50"
-              >
-                {roleProfiles.length === 0 && <option value="">Lade Profile...</option>}
-                {roleProfiles.map(p => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-2 pt-2">
-              <label className="block font-bold text-gray-900 mb-3">Zugeordnete Vereins-Funktionen (aus "Rollen & Ämter")</label>
-              <div className="flex flex-wrap gap-2">
-                {groups.map(g => (
-                  <label key={g.id} className="flex items-center p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer bg-white transition-colors">
-                    <input 
-                      type="checkbox" 
-                      checked={(groupIds || []).includes(g.id)} 
-                      onChange={() => toggleGroup(g.id)} 
-                      disabled={isSaving}
-                      className="w-4 h-4 text-blue-600 mr-2 rounded border-gray-300 focus:ring-blue-500" 
-                    />
-                    <span className="text-sm font-medium text-gray-700">{g.name}</span>
-                  </label>
-                ))}
-                {groups.length === 0 && <span className="text-sm text-gray-500 italic">Noch keine Rollen & Ämter im System angelegt.</span>}
+            {isArcadeMode ? (
+              <div className="md:col-span-2 bg-emerald-50 p-4 rounded-lg border border-emerald-200 flex items-start gap-3">
+                <Gamepad2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-900 leading-relaxed">
+                  <div className="font-bold mb-0.5">Rechterahmen: Nur Spiele &amp; Hall of Fame (pro-arcade)</div>
+                  <div>Dieser Zugang öffnet nach der Anmeldung ausschließlich Sudoku &amp; MaxBlock. Vereinsdaten, Aufgaben und Mitgliederlisten bleiben ausgeblendet.</div>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="md:col-span-2 bg-gray-50 p-4 rounded-lg border border-gray-200 mt-2">
+                  <label className="block font-bold text-gray-900 mb-1">App-Rechte-Profil *</label>
+                  <p className="text-xs text-gray-500 mb-3">Bestimmt, welche Menüs und Buttons diese Person in der App sehen und anklicken darf.</p>
+                  <select 
+                    value={roleProfileId} 
+                    onChange={(e) => setRoleProfileId(e.target.value)} 
+                    disabled={isSaving} 
+                    className="w-full p-2 border border-blue-300 rounded focus:ring-blue-500 font-bold text-blue-800 outline-none disabled:opacity-50"
+                  >
+                    {roleProfiles.length === 0 && <option value="">Lade Profile...</option>}
+                    {roleProfiles.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
 
-            <div>
-              <label className="block font-medium text-gray-700 mb-1">Individueller Zusatz (Amt / Titel)</label>
-              <input 
-                type="text" 
-                value={amt} 
-                onChange={(e) => setAmt(e.target.value)} 
-                disabled={isSaving} 
-                placeholder="z.B. Ehrenvorsitzender"
-                className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 disabled:bg-gray-50 outline-none" 
-              />
-            </div>
+                <div className="md:col-span-2 pt-2">
+                  <label className="block font-bold text-gray-900 mb-3">Zugeordnete Vereins-Funktionen (aus "Rollen & Ämter")</label>
+                  <div className="flex flex-wrap gap-2">
+                    {groups.map(g => (
+                      <label key={g.id} className="flex items-center p-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 cursor-pointer bg-white transition-colors">
+                        <input 
+                          type="checkbox" 
+                          checked={(groupIds || []).includes(g.id)} 
+                          onChange={() => toggleGroup(g.id)} 
+                          disabled={isSaving}
+                          className="w-4 h-4 text-blue-600 mr-2 rounded border-gray-300 focus:ring-blue-500" 
+                        />
+                        <span className="text-sm font-medium text-gray-700">{g.name}</span>
+                      </label>
+                    ))}
+                    {groups.length === 0 && <span className="text-sm text-gray-500 italic">Noch keine Rollen & Ämter im System angelegt.</span>}
+                  </div>
+                </div>
 
-            <div>
-              <label className="block font-medium text-gray-700 mb-1">Telefon</label>
-              <input 
-                type="tel" 
-                value={telefon} 
-                onChange={(e) => setTelefon(e.target.value)} 
-                disabled={isSaving} 
-                className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 disabled:bg-gray-50 outline-none" 
-              />
-            </div>
+                <div>
+                  <label className="block font-medium text-gray-700 mb-1">Individueller Zusatz (Amt / Titel)</label>
+                  <input 
+                    type="text" 
+                    value={amt} 
+                    onChange={(e) => setAmt(e.target.value)} 
+                    disabled={isSaving} 
+                    placeholder="z.B. Ehrenvorsitzender"
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 disabled:bg-gray-50 outline-none" 
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-medium text-gray-700 mb-1">Telefon</label>
+                  <input 
+                    type="tel" 
+                    value={telefon} 
+                    onChange={(e) => setTelefon(e.target.value)} 
+                    disabled={isSaving} 
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 disabled:bg-gray-50 outline-none" 
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
 

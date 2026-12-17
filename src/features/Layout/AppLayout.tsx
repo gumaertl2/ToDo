@@ -1,3 +1,4 @@
+// [2026-12-17] - FEATURE: 'arcadeOnly'-Rollenprüfung in AppLayout ergänzt (überspringt Vereins-Daten-Fetch und öffnet direkt die Arcade inkl. Logout bei Zurück).
 // [2026-10-26] - UX-NAVIGATION: Feste Top-5-Reihenfolge (Start, Kalender, User, nuScore, Erinnerungen) garantiert immer in der primären Mobile-Leiste; Sitzungen, Dashboard und Meine ToDos folgen danach im Menü.
 // [2026-10-22] - FEATURE: Easter-Egg Arcade-Hub integriert (Doppelklick auf Desktop-Logo oder Mobile-Home-Button öffnet das Vereins-Sudoku).
 // [2026-10-18] - FIX: TypeScript Type-Narrowing für sub.reminderSenderUserId in verschachtelter forEach-Schleife (TS2345 bei Vercel Build) behoben.
@@ -30,6 +31,7 @@ import {
   Download, ShieldCheck, RefreshCw
 } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import { DsgvoClickwrap } from '../Auth/DsgvoClickwrap';
 import { MyProfileModal } from '../Users/MyProfileModal';
 import { SudokuView } from '../Sudoku/components/SudokuView';
@@ -106,6 +108,7 @@ export const AppLayout: React.FC = () => {
   }, [user, roleProfiles]);
 
   const perms = currentProfile.permissions;
+  const isArcadeOnly = isArcadeOnlyUser(user, roleProfiles);
   const canViewAllReminders = !!perms?.viewAllReminders || !!user?.permissions?.viewAllReminders;
   
   const appVersion = typeof __APP_BUILD_DATE__ !== 'undefined' ? __APP_BUILD_DATE__ : 'Dev-Modus';
@@ -117,6 +120,7 @@ export const AppLayout: React.FC = () => {
 
   // Initialer App-Start (wenn der User sich einloggt oder die Seite neu lädt)
   useEffect(() => {
+    if (isArcadeOnly) return;
     const initApp = async () => {
       if (fetchUsersAndHelpers) await fetchUsersAndHelpers();
       if (fetchGroups) await fetchGroups();
@@ -128,7 +132,7 @@ export const AppLayout: React.FC = () => {
       if (fetchMatchLineups) await fetchMatchLineups(); 
     };
     initApp();
-  }, [fetchUsersAndHelpers, fetchGroups, fetchTeams, fetchEvents, fetchTasks, fetchCalendarData, fetchTeamPins, fetchMatchLineups]);
+  }, [isArcadeOnly, fetchUsersAndHelpers, fetchGroups, fetchTeams, fetchEvents, fetchTasks, fetchCalendarData, fetchTeamPins, fetchMatchLineups]);
 
   const reminderCounts = useMemo(() => {
     if (!user) return { myCount: 0, allCount: 0 };
@@ -428,6 +432,15 @@ export const AppLayout: React.FC = () => {
       </span>
     </NavLink>
   );
+
+  if (isArcadeOnly) {
+    return (
+      <>
+        <DsgvoClickwrap />
+        <SudokuView onClose={() => logout()} />
+      </>
+    );
+  }
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-gray-100 flex-col landscape:flex-row lg:!flex-row print:!h-auto print:!bg-white print:!block">

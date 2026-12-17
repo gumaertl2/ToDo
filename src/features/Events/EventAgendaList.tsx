@@ -20,6 +20,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom'; 
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import { Calendar, Filter, Edit2, Trash2, ArrowLeftToLine, ArrowRightToLine, CornerDownRight, PlusCircle, Search, X, Printer, Wrench, ChevronLeft, ChevronRight, Check, User as UserIcon, Users } from 'lucide-react';
 import { AgendaItemRow } from '../Shared/AgendaItemRow';
 import type { Event, AgendaItem, Task } from '../../core/types/models';
@@ -787,7 +788,7 @@ export const EventAgendaList: React.FC<EventAgendaListProps> = ({
                   </div>
                   <div className="max-h-64 overflow-y-auto p-2">
                     <div className="text-[10px] font-bold text-gray-400 mb-1.5 mt-0.5 px-2 uppercase">Personen</div>
-                    {users.map(u => (
+                    {users.filter(u => !isArcadeOnlyUser(u, roleProfiles)).map(u => (
                       <label key={u.id} className="flex items-center px-2 py-1.5 hover:bg-gray-50 rounded cursor-pointer transition-colors">
                         <div className={`w-4 h-4 rounded border mr-2 flex items-center justify-center shrink-0 ${selectedAssignees.includes(u.id) ? 'bg-blue-600 border-blue-600' : 'border-gray-300'}`}>
                           {selectedAssignees.includes(u.id) && <Check className="w-3 h-3 text-white" />}

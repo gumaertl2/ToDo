@@ -7,6 +7,7 @@ import {
   Database, RefreshCw, Trash2, FileJson, Info, AlertTriangle, Check
 } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import { DataProcessor } from '../../services/DataProcessor';
 import type { User } from '../../core/types/models';
 import { 
@@ -22,6 +23,7 @@ export const BackupRestoreTab: React.FC = () => {
   const { 
     user: currentUser, 
     users, 
+    roleProfiles,
     fetchUsersAndHelpers, 
     fetchGroups, 
     fetchTeams, 
@@ -250,7 +252,7 @@ export const BackupRestoreTab: React.FC = () => {
             </p>
 
             <div className="border border-gray-200 rounded-xl divide-y divide-gray-100 max-h-[240px] overflow-y-auto custom-scrollbar">
-              {users.map((u) => {
+              {users.filter(u => !isArcadeOnlyUser(u, roleProfiles)).map((u) => {
                 const isChecked = !!u.receiveBackupReminder;
                 const isSaving = savingUserId === u.id;
                 return (

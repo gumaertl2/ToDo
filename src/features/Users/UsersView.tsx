@@ -34,6 +34,7 @@ import { RankingOverviewModal } from './components/RankingOverviewModal';
 import { formatActivePeriodsSummary, getClubActivePeriods } from './utils/rankingUtils';
 
 import { AppUserTab } from './tabs/AppUserTab';
+import { SpielerTab } from './tabs/SpielerTab';
 import { MitgliederTab } from './tabs/MitgliederTab';
 import { RollenTab } from './tabs/RollenTab';
 import { EhrungenTab } from './tabs/EhrungenTab';
@@ -53,16 +54,17 @@ export const UsersView: React.FC = () => {
   const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
   const activePeriodLabel = useMemo(() => formatActivePeriodsSummary(activePeriods, false), [activePeriods]);
   
-  const requestedTab = (location.state as { tab?: 'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'; targetYear?: number } | null)?.tab;
+  const requestedTab = (location.state as { tab?: 'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'; targetYear?: number } | null)?.tab;
   const requestedTargetYear = (location.state as { targetYear?: number } | null)?.targetYear;
 
-  const [activeTab, setActiveTab] = useState<'appusers' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'>(requestedTab || 'mitglieder');
+  const [activeTab, setActiveTab] = useState<'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'>(requestedTab || 'mitglieder');
   
   const [isHelperModalOpen, setIsHelperModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [editingHelper, setEditingHelper] = useState<Helper | undefined>(undefined);
   
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [isArcadeUserModal, setIsArcadeUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | undefined>(undefined);
   const [successionUser, setSuccessionUser] = useState<User | null>(null);
   
@@ -114,7 +116,8 @@ export const UsersView: React.FC = () => {
   }, [fetchUsersAndHelpers, fetchTemplatesAndRoutines, fetchEvents, fetchTasks, fetchTeams]);
 
   const openHelperEditor = (h?: Helper) => { setEditingHelper(h); setIsHelperModalOpen(true); };
-  const openUserEditor = (u?: User) => { setEditingUser(u); setIsUserModalOpen(true); };
+  const openUserEditor = (u?: User) => { setEditingUser(u); setIsArcadeUserModal(false); setIsUserModalOpen(true); };
+  const openPlayerEditor = (u?: User) => { setEditingUser(u); setIsArcadeUserModal(true); setIsUserModalOpen(true); };
   const openGroupEditor = (g?: Group) => { setEditingGroup(g); setIsGroupModalOpen(true); };
   const openTaskEditor = (t: AgendaItem) => { setEditingTask(t); setIsTaskModalOpen(true); };
   const openTeamEditor = (t?: Team) => { setEditingTeam(t); setIsTeamModalOpen(true); };
@@ -141,6 +144,7 @@ export const UsersView: React.FC = () => {
     { id: 'ehrungen', label: 'Ehrungen & Jubiläen', shortLabel: 'Ehrungen', show: !!perms.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen },
     // CHIRURGISCHER EINGRIFF: 'App-Nutzer' zu 'Vorstand' geändert
     { id: 'appusers', label: 'Vorstand', shortLabel: 'Vorstand', show: canManageAppUsers }, 
+    { id: 'spieler', label: 'Spieler', shortLabel: 'Spieler', show: canManageAppUsers },
     { id: 'rollen', label: 'Rollen & Ämter', shortLabel: 'Rollen', show: canViewRoles },  
   ].filter(tab => tab.show);
 
@@ -220,6 +224,14 @@ export const UsersView: React.FC = () => {
             </>
           )}
 
+          {activeTab === 'spieler' && canManageAppUsers && (
+            <button onClick={() => openPlayerEditor()} className="flex items-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm bg-emerald-600 text-white font-bold rounded-lg shadow hover:bg-emerald-700 transition whitespace-nowrap">
+              <UserPlus className="w-4 h-4 mr-1.5 sm:mr-2" />
+              <span className="sm:hidden">Neu</span>
+              <span className="hidden sm:inline">Spieler anlegen</span>
+            </button>
+          )}
+
           {activeTab === 'rollen' && canViewRoles && (
             <>
               <button onClick={toggleAllGroups} className="flex items-center justify-center w-8 h-8 bg-white text-gray-700 border border-gray-300 font-mono font-bold text-sm rounded-lg hover:bg-gray-50 shadow-sm transition-colors" title="Alle Daueraufgaben ein-/ausblenden">+/-</button>
@@ -261,6 +273,7 @@ export const UsersView: React.FC = () => {
                 isAdmin={canManageAppUsers} 
               />
             )}
+            {activeTab === 'spieler' && <SpielerTab openPlayerEditor={openPlayerEditor} />}
             {activeTab === 'mitglieder' && <MitgliederTab openHelperEditor={openHelperEditor} canManageMitglieder={canManageMitglieder} />}
             {activeTab === 'teams' && <TeamsTab openTeamEditor={openTeamEditor} canManageMitglieder={canManageMitglieder} />}
             {activeTab === 'rollen' && <RollenTab isAdmin={canManageAppUsers} expandedGroups={expandedGroups} toggleGroupExpanded={toggleGroupExpanded} openGroupEditor={openGroupEditor} openTaskEditor={openTaskEditor} />}
@@ -270,7 +283,7 @@ export const UsersView: React.FC = () => {
       </div>
 
       {isHelperModalOpen && <HelperFormModal onClose={() => setIsHelperModalOpen(false)} existingHelper={editingHelper} />}
-      {isUserModalOpen && <UserFormModal onClose={() => setIsUserModalOpen(false)} existingUser={editingUser} />}
+      {isUserModalOpen && <UserFormModal onClose={() => setIsUserModalOpen(false)} existingUser={editingUser} arcadeOnlyMode={isArcadeUserModal} />}
       {isGroupModalOpen && <GroupFormModal onClose={() => setIsGroupModalOpen(false)} existingGroup={editingGroup} />}
       {isTeamModalOpen && <TeamFormModal onClose={() => setIsTeamModalOpen(false)} existingTeam={editingTeam} />}
       

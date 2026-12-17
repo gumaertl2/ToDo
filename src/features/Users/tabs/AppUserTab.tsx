@@ -1,3 +1,4 @@
+// [2026-12-17] - FEATURE: Reine Spiele-Gäste ('pro-arcade' / arcadeOnly) aus der Vorstand-Liste ausgeblendet.
 // 2026-04-24 19:00 - BUGFIX: Zählung korrigiert - sucht nun im globalen 'tasks' Array statt in der lokalen 'eventAgenda'
 // 2026-05-13 20:00 - BUGFIX: Geister-Austreibung! Zähler ignorieren nun TRASH-Elemente und verwaiste Unterpunkte (Orphans).
 // 2026-05-13 22:15 - UX-CLEANUP: Redundanten Header entfernt. Buttons werden nun zentral von UsersView gesteuert.
@@ -6,6 +7,7 @@
 // src/features/Users/tabs/AppUserTab.tsx
 import React from 'react';
 import { useClubStore } from '../../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../../core/utils/arcadeAccess';
 import { Edit2, ShieldAlert, LogIn, Repeat, Trash2, Clock } from 'lucide-react';
 import type { User } from '../../../core/types/models';
 
@@ -78,6 +80,7 @@ export const AppUserTab: React.FC<AppUserTabProps> = ({ openUserEditor, openSucc
 
   const validTasks = getValidTasks();
   const validTemplates = getValidTemplates();
+  const clubAppUsers = users.filter((u) => !isArcadeOnlyUser(u, roleProfiles));
 
   return (
     <div className="overflow-x-auto">
@@ -99,10 +102,10 @@ export const AppUserTab: React.FC<AppUserTabProps> = ({ openUserEditor, openSucc
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {users.length === 0 ? (
+          {clubAppUsers.length === 0 ? (
             <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500 italic">Noch keine App-Nutzer angelegt.</td></tr>
           ) : (
-            users.map(u => {
+            clubAppUsers.map(u => {
               const rp = roleProfiles.find(p => p.id === u.roleProfileId);
               const isSysAdmin = isAdminProfile(u.roleProfileId);
               const assignedRoles = u.groupIds?.map(id => groups.find(g => g.id === id)?.name).filter(Boolean).join(', ') || 'Keine Rolle im Verein';

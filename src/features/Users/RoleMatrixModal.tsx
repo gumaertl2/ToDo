@@ -1,3 +1,4 @@
+// [2026-12-17] - FEATURE: Berechtigungs-Flag 'arcadeOnly' für reine Spiele-/Hall-of-Fame-Gastprofile ergänzt.
 // [2026-07-27] - SEC-FEATURE: Ansichtsschalter 'viewJugend' für den Schutz von Minderjährigen-Daten hinzugefügt.
 // [2026-07-23] - TS-FIX: 'title'-Attribut vom Lucide-Icon auf einen umhüllenden span-Tag verschoben (TS2322).
 // [2026-07-23] - SEC-FIX: Harte Lösch-Sperre für 'pro-gast' (Standard-Profil "Mitglied") und 'pro-admin' in handleDelete eingebaut, um System-Crashs durch verwaiste User zu verhindern.

@@ -8,6 +8,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import { KanbanBoard } from './KanbanBoard';
 import { TasksListView } from './TasksListView';
 import { TasksToolbar } from './TasksToolbar';
@@ -499,7 +500,7 @@ export const TasksView: React.FC = () => {
   const renderAssigneeDropdown = () => (
     <div className="max-h-60 overflow-y-auto p-2">
       <div className="text-xs font-bold text-gray-400 mb-2 mt-1 px-2 uppercase">Personen</div>
-      {users.map(u => (
+      {users.filter(u => !isArcadeOnlyUser(u, roleProfiles)).map(u => (
         <label key={u.id} className="flex items-center px-2 py-1.5 hover:bg-gray-50 rounded cursor-pointer transition-colors">
           <div className={`w-4 h-4 rounded border mr-2 flex items-center justify-center ${selectedAssignees.includes(u.id) ? 'bg-blue-500 border-blue-500' : 'border-gray-300'}`}>
             {selectedAssignees.includes(u.id) && <Check className="w-3 h-3 text-white" />}

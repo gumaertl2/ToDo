@@ -8,6 +8,7 @@
 // src/features/Events/CalendarBulkEventModal.tsx
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useClubStore } from '../../store/useClubStore';
+import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
 import type { CalendarEvent, Helper } from '../../core/types/models';
 import { X, Save, AlertCircle, Globe, Calendar as CalIcon, Trash2, MessageCircle, Search, ChevronDown } from 'lucide-react';
 import { startOfWeek, endOfWeek, addWeeks, format, addDays, addMonths, startOfMonth, endOfMonth } from 'date-fns';
@@ -128,7 +129,7 @@ const HelperSearchSelect: React.FC<{
 };
 
 export const CalendarBulkEventModal: React.FC<Props> = ({ onClose, existingSeriesId }) => {
-  const { users, helpers, calendarEvents, addCalendarEventsBulk, deleteCalendarSeries } = useClubStore();
+  const { users, helpers, roleProfiles, calendarEvents, addCalendarEventsBulk, deleteCalendarSeries } = useClubStore();
   
   const [baseTitle, setBaseTitle] = useState('Hallendienst');
   const [startDate, setStartDate] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -320,7 +321,7 @@ export const CalendarBulkEventModal: React.FC<Props> = ({ onClose, existingSerie
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <select value={reminderSenderUserId} onChange={e => setReminderSenderUserId(e.target.value)} className="p-2 border border-green-300 rounded text-sm bg-white">
                 <option value="">-- Kein Versender --</option>
-                {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {users.filter(u => !isArcadeOnlyUser(u, roleProfiles)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
               {reminderSenderUserId && <div className="flex items-center gap-2 text-xs font-bold text-green-800">Vorlauf: <input type="number" value={reminderLeadDays} onChange={e => setReminderLeadDays(e.target.value)} className="w-16 p-2 border border-green-300 rounded" /> Tage</div>}
             </div>
