@@ -1,3 +1,4 @@
+// [2026-12-17] - FEATURE: Lern-Coach um 3 Experten-Strategien erweitert: Naked Triple, Hidden Triple und XY-Wing (jetzt 10 logische Strategien).
 // [2026-12-16] - FEATURE: Snyder-First-Stufenlogik (Snyder-Paare im Block vor Claiming/Naked Pair/X-Wing) und Pointing-Snyder-Markierung ergänzt.
 // [2026-12-16] - UX-IMPROVEMENT: CoachSourcePreview (Muster-Zellen inkl. Kandidaten & Highlight-Ziffern) sowie strategySummary + whyNow für alle Strategien ergänzt.
 // [2026-12-15] [16:43] - FEATURE: Live-Strategie-Coach für den Sudoku-Übungsmodus (7 logische Strategien: Naked/Hidden Single, Zeiger-Paar, Claiming, Naked/Hidden Pair, X-Wing inkl. Notizen-Bereinigung & Schritt-für-Schritt-Erklärung).
@@ -629,7 +630,175 @@ export const findNextLearningStep = (
     }
   }
 
-  // 8. FALLBACK (nur wenn keine der 7 Strategien mehr greift)
+  // 8. NAKED TRIPLE (Offenes Trio in Block, Zeile oder Spalte)
+  for (const unitType of unitTypes) {
+    for (let u = 0; u < 9; u++) {
+      const unitCells = getUnitCells(board, unitType, u).filter(c => c.value === null);
+      const triCandCells = unitCells.filter(c => {
+        const len = (candidates.get(c.index) || []).length;
+        return len >= 2 && len <= 3;
+      });
+
+      for (let i = 0; i < triCandCells.length; i++) {
+        for (let j = i + 1; j < triCandCells.length; j++) {
+          for (let k = j + 1; k < triCandCells.length; k++) {
+            const c1 = triCandCells[i];
+            const c2 = triCandCells[j];
+            const c3 = triCandCells[k];
+            const union = new Set<number>([
+              ...(candidates.get(c1.index) || []),
+              ...(candidates.get(c2.index) || []),
+              ...(candidates.get(c3.index) || [])
+            ]);
+            if (union.size !== 3) continue;
+
+            const tripleDigits = Array.from(union).sort((a, b) => a - b);
+            const tripleSet = new Set<number>([c1.index, c2.index, c3.index]);
+            const otherTargets = unitCells
+              .filter(c => !tripleSet.has(c.index) && isEliminationRelevant(board, candidates, c.index, tripleDigits))
+              .map(c => ({ cellIndex: c.index, digits: tripleDigits }));
+
+            const elims = buildEliminations(candidates, otherTargets);
+            if (elims.length > 0) {
+              const sourceIndices = [c1.index, c2.index, c3.index];
+              return {
+                kind: 'ELIMINATE',
+                strategyName: 'Offenes Trio (Naked Triple)',
+                title: `Trio {${tripleDigits.join(', ')}} in ${unitLabel(unitType, u)}`,
+                explanation: `Die Felder ${sourceIndices.map(formatCellCoord).join(', ')} in ${unitLabel(unitType, u)} enthalten zusammen ausschließlich die drei Ziffern ${tripleDigits.join(', ')}. Damit sind diese drei Ziffern für alle anderen Felder dieser Einheit gesperrt.`,
+                strategySummary: `Beim Offenen Trio (Naked Triple) teilen sich 3 Felder in derselben Einheit zusammen genau 3 Kandidaten (${tripleDigits.join(', ')}) – auch wenn nicht jedes der 3 Felder alle drei Ziffern hat. Diese 3 Zahlen sind damit fest auf die drei gelben Felder verteilt und fallen überall sonst weg.`,
+                whyNow: 'Einfachere Singles, Paare und X-Wing greifen hier nicht mehr. Das 3er-Trio schränkt die Einheit auf einen Schlag weiter ein.',
+                targetIndex: c1.index,
+                highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+                sourcePreviews: buildSourcePreviews(candidates, sourceIndices, tripleDigits),
+                eliminations: elims
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 9. HIDDEN TRIPLE (Verstecktes Trio in Block, Zeile oder Spalte)
+  for (const unitType of unitTypes) {
+    for (let u = 0; u < 9; u++) {
+      const emptyInUnit = getUnitCells(board, unitType, u).filter(c => c.value === null);
+      const digitPositions = new Map<number, number[]>();
+      for (let d = 1; d <= 9; d++) {
+        const pos = emptyInUnit.filter(c => (candidates.get(c.index) || []).includes(d)).map(c => c.index);
+        if (pos.length >= 2 && pos.length <= 3) {
+          digitPositions.set(d, pos);
+        }
+      }
+
+      const triDigits = Array.from(digitPositions.keys());
+      for (let i = 0; i < triDigits.length; i++) {
+        for (let j = i + 1; j < triDigits.length; j++) {
+          for (let k = j + 1; k < triDigits.length; k++) {
+            const d1 = triDigits[i];
+            const d2 = triDigits[j];
+            const d3 = triDigits[k];
+            const cellUnion = new Set<number>([
+              ...(digitPositions.get(d1) || []),
+              ...(digitPositions.get(d2) || []),
+              ...(digitPositions.get(d3) || [])
+            ]);
+            if (cellUnion.size !== 3) continue;
+
+            const tripleCells = Array.from(cellUnion);
+            const targets = tripleCells
+              .map(idx => ({
+                cellIndex: idx,
+                digits: (candidates.get(idx) || []).filter(d => d !== d1 && d !== d2 && d !== d3)
+              }))
+              .filter(t => t.digits.length > 0);
+
+            const elims = buildEliminations(candidates, targets);
+            if (elims.length > 0) {
+              return {
+                kind: 'ELIMINATE',
+                strategyName: 'Verstecktes Trio (Hidden Triple)',
+                title: `Verstecktes Trio {${d1}, ${d2}, ${d3}} in ${unitLabel(unitType, u)}`,
+                explanation: `In ${unitLabel(unitType, u)} kommen die Ziffern ${d1}, ${d2} und ${d3} ausschließlich in den drei Feldern ${tripleCells.map(formatCellCoord).join(', ')} vor. Alle anderen Notizen in diesen drei Feldern können gestrichen werden.`,
+                strategySummary: `Beim Versteckten Trio (Hidden Triple) tauchen drei Ziffern (${d1}, ${d2}, ${d3}) innerhalb einer Einheit nirgendwo sonst auf als in genau diesen 3 Feldern. Deshalb sind die 3 Felder für diese Zahlen reserviert und alle fremden Kandidaten dort ungültig.`,
+                whyNow: 'Alle einfacheren Muster sind ausgeschöpft. Das Freilegen dieses 3er-Trios reduziert die Notizen genau in den Schlüsselfeldern.',
+                targetIndex: tripleCells[0],
+                highlightIndices: tripleCells,
+                sourcePreviews: buildSourcePreviews(candidates, tripleCells, [d1, d2, d3]),
+                eliminations: elims
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 10. XY-WING (Scharnier {A,B} + zwei Flügel {A,C} & {B,C} -> C in gemeinsamen Nachbarn streichen)
+  const cellsSeeEachOther = (a: CellData, b: CellData): boolean =>
+    a.index !== b.index && (a.row === b.row || a.col === b.col || a.block === b.block);
+
+  const bivalueCells = emptyCells.filter(c => (candidates.get(c.index) || []).length === 2);
+  for (const pivot of bivalueCells) {
+    const [aDigit, bDigit] = candidates.get(pivot.index)!;
+    const visibleWings = bivalueCells.filter(w => cellsSeeEachOther(pivot, w));
+
+    for (let i = 0; i < visibleWings.length; i++) {
+      for (let j = i + 1; j < visibleWings.length; j++) {
+        const w1 = visibleWings[i];
+        const w2 = visibleWings[j];
+        const c1 = candidates.get(w1.index)!;
+        const c2 = candidates.get(w2.index)!;
+
+        let wingDigitC: number | null = null;
+        if (c1.includes(aDigit) && !c1.includes(bDigit)) {
+          const candC = c1.find(d => d !== aDigit)!;
+          if (c2.includes(bDigit) && c2.includes(candC)) {
+            wingDigitC = candC;
+          }
+        } else if (c1.includes(bDigit) && !c1.includes(aDigit)) {
+          const candC = c1.find(d => d !== bDigit)!;
+          if (c2.includes(aDigit) && c2.includes(candC)) {
+            wingDigitC = candC;
+          }
+        }
+
+        if (wingDigitC === null) continue;
+
+        const targets = emptyCells
+          .filter(
+            c =>
+              c.index !== pivot.index &&
+              c.index !== w1.index &&
+              c.index !== w2.index &&
+              cellsSeeEachOther(c, w1) &&
+              cellsSeeEachOther(c, w2) &&
+              isEliminationRelevant(board, candidates, c.index, [wingDigitC!])
+          )
+          .map(c => ({ cellIndex: c.index, digits: [wingDigitC!] }));
+
+        const elims = buildEliminations(candidates, targets);
+        if (elims.length > 0) {
+          const sourceIndices = [pivot.index, w1.index, w2.index];
+          return {
+            kind: 'ELIMINATE',
+            strategyName: 'XY-Wing',
+            title: `XY-Wing streicht die ${wingDigitC}`,
+            explanation: `Das Scharnier ${formatCellCoord(pivot.index)} {${aDigit}, ${bDigit}} ist mit den Flügeln ${formatCellCoord(w1.index)} und ${formatCellCoord(w2.index)} verbunden. Egal ob im Scharnier ${aDigit} oder ${bDigit} steht – einer der beiden Flügel wird zwingend zur ${wingDigitC}. Daher kann die ${wingDigitC} in gemeinsamen Nachbarfeldern beider Flügel gestrichen werden.`,
+            strategySummary: `Beim XY-Wing betrachtet man 3 Zweier-Felder: Ein Scharnier {${aDigit}, ${bDigit}} sieht zwei Flügel {${aDigit}, ${wingDigitC}} und {${bDigit}, ${wingDigitC}}. Wählt das Scharnier ${aDigit}, muss der eine Flügel ${wingDigitC} werden; wählt es ${bDigit}, wird der andere Flügel ${wingDigitC}. In jedem Fall enthalten gemeinsame Nachbarn beider Flügel niemals die ${wingDigitC}.`,
+            whyNow: 'Keine der einfacheren Strategien greift aktuell. Der XY-Wing ist eine gezielte 3-Feld-Kette für Experten-Stellungen.',
+            targetIndex: pivot.index,
+            highlightIndices: [...sourceIndices, ...elims.map(e => e.cellIndex)],
+            sourcePreviews: buildSourcePreviews(candidates, sourceIndices, [aDigit, bDigit, wingDigitC]),
+            eliminations: elims
+          };
+        }
+      }
+    }
+  }
+
+  // 11. FALLBACK (nur wenn keine der 10 Strategien mehr greift)
   let bestCell = emptyCells[0];
   let bestCount = (candidates.get(bestCell.index) || []).length;
   for (const c of emptyCells) {
@@ -644,9 +813,9 @@ export const findNextLearningStep = (
     kind: 'FALLBACK',
     strategyName: 'Experten-Kette',
     title: `Direkter Hinweis für ${formatCellCoord(bestCell.index)}`,
-    explanation: `Hier greift keine der 7 Standard-Strategien direkt (es wäre eine längere Verkettung nötig). In ${formatCellCoord(bestCell.index)} gehört laut Lösung die ${bestCell.solution}.`,
-    strategySummary: 'Bei sehr schweren Sudokus braucht es manchmal mehrstufige Alternativketten (z. B. XY-Wing oder Coloring), die über die 7 Grundstrategien hinausgehen.',
-    whyNow: 'Keine der 7 Standard-Strategien liefert hier noch einen direkten Zug oder Ausschluss, deshalb hilft der Coach mit einer Lösungszahl über diese Engstelle hinweg.',
+    explanation: `Hier greift keine der 10 Standard- und Experten-Strategien direkt (es wäre eine längere Verkettung nötig). In ${formatCellCoord(bestCell.index)} gehört laut Lösung die ${bestCell.solution}.`,
+    strategySummary: 'Bei extrem schweren Sudokus braucht es manchmal mehrstufige Alternativketten (z. B. Swordfish oder Coloring über 4+ Felder), die über die 10 eingebauten Strategien hinausgehen.',
+    whyNow: 'Keine der 10 Strategien liefert hier noch einen direkten Zug oder Ausschluss, deshalb hilft der Coach mit einer Lösungszahl über diese Engstelle hinweg.',
     targetIndex: bestCell.index,
     targetDigit: bestCell.solution,
     highlightIndices: []
