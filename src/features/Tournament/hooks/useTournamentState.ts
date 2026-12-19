@@ -1,3 +1,4 @@
+// [2026-12-19] [18:38] - FEATURE: State & Actions für 'DOUBLE_KO' ('startDoubleKoPhase', 'setDoubleKoMatchResult', 'advanceDoubleKoStep', 'stepBackDoubleKo') ergänzt.
 // [2026-12-19] [18:27] - FEATURE: State & Actions für 'GROUPS_KO' (Gruppenphase, Hauptrunde & optionale Trostrunde inkl. Auto-Save) ergänzt.
 // [2026-12-19] [18:08] - FEATURE: Setzung für Runde 1 ('setUseSeeding' mit optionalem Ranglisten-Vorschlag aus PapaToDo + 'togglePlayerSeed').
 // [2026-12-19] [17:46] - FEATURE: 'winningSets' (Standard 3) inkl. 'setWinningSets' im Turnier-State ergänzt.
@@ -33,6 +34,7 @@ import {
   generateGroups,
   suggestGroupCount,
 } from '../utils/groupEngine';
+import { advanceDoubleKo, createDoubleKoState } from '../utils/doubleKoEngine';
 
 const STORAGE_KEY = 'papatodo_swiss_tournament_v1';
 
@@ -51,6 +53,7 @@ function createInitialState(): TournamentState {
     groups: [],
     mainBracket: null,
     consolationBracket: null,
+    doubleKo: null,
     players: [],
     rounds: [],
     activeFinalsBlocks: [],
@@ -81,6 +84,7 @@ function loadFromStorage(): TournamentState {
       groups: Array.isArray(parsed.groups) ? parsed.groups : [],
       mainBracket: parsed.mainBracket ?? null,
       consolationBracket: parsed.consolationBracket ?? null,
+      doubleKo: parsed.doubleKo ?? null,
       players: parsed.players,
       rounds: parsed.rounds,
       activeFinalsBlocks: parsed.activeFinalsBlocks ?? [],
@@ -806,6 +810,101 @@ export function useTournamentState() {
     });
   }, [updateAndSave]);
 
+  // === DOPPEL-K.O. ACTIONS ===
+
+  const startDoubleKoPhase = useCallback(() => {
+    setLastDrawNotice(null);
+    updateAndSave((prev) => {
+      if (prev.phase !== 'SETUP' || prev.players.length < 2) return prev;
+      const doubleKo = createDoubleKoState(prev.players, Boolean(prev.useSeeding));
+      return {
+        ...prev,
+        system: 'DOUBLE_KO',
+        phase: 'DOUBLE_KO',
+        doubleKo,
+      };
+    });
+  }, [updateAndSave]);
+
+  const setDoubleKoMatchResult = useCallback(
+    (
+      section: 'WB' | 'LB' | 'GRAND_FINAL' | 'RESET_FINAL',
+      roundNumber: number,
+      matchId: string,
+      winnerId: string | null,
+      setsPlayer1?: number,
+      setsPlayer2?: number
+    ) => {
+      updateAndSave((prev) => {
+        const dk = prev.doubleKo;
+        if (!dk) return prev;
+
+        if (section === 'GRAND_FINAL' && dk.grandFinal) {
+          return {
+            ...prev,
+            doubleKo: {
+              ...dk,
+              grandFinal: { ...dk.grandFinal, winnerId, setsPlayer1, setsPlayer2 },
+            },
+          };
+        }
+
+        if (section === 'RESET_FINAL' && dk.resetFinal) {
+          return {
+            ...prev,
+            doubleKo: {
+              ...dk,
+              resetFinal: { ...dk.resetFinal, winnerId, setsPlayer1, setsPlayer2 },
+            },
+          };
+        }
+
+        const key = section === 'WB' ? 'wbRounds' : 'lbRounds';
+        return {
+          ...prev,
+          doubleKo: {
+            ...dk,
+            [key]: dk[key].map((r) => {
+              if (r.roundNumber !== roundNumber) return r;
+              return {
+                ...r,
+                matches: r.matches.map((m) =>
+                  m.id === matchId && !m.isBye
+                    ? { ...m, winnerId, setsPlayer1, setsPlayer2 }
+                    : m
+                ),
+              };
+            }),
+          },
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const advanceDoubleKoStep = useCallback(() => {
+    updateAndSave((prev) => {
+      if (!prev.doubleKo) return prev;
+      const nextDk = advanceDoubleKo(prev.doubleKo);
+      return {
+        ...prev,
+        doubleKo: nextDk,
+        phase: nextDk.isFinished ? 'FINISHED' : 'DOUBLE_KO',
+      };
+    });
+  }, [updateAndSave]);
+
+  const stepBackDoubleKo = useCallback(() => {
+    updateAndSave((prev) => {
+      if (prev.system !== 'DOUBLE_KO') return prev;
+      return {
+        ...prev,
+        phase: 'SETUP',
+        doubleKo: null,
+      };
+    });
+  }, [updateAndSave]);
+
   const resetTournament = useCallback(() => {
     setLastDrawNotice(null);
     const fresh = createInitialState();
@@ -842,6 +941,7 @@ export function useTournamentState() {
     removePlayerInSetup,
     startFirstRound,
     startGroupsPhase,
+    startDoubleKoPhase,
     setMatchResult,
     setGroupMatchResult,
     startKnockoutPhase,
@@ -849,6 +949,9 @@ export function useTournamentState() {
     advanceBracketRound,
     finishConsolationWithoutThirdPlace,
     stepBackInGroupsOrKo,
+    setDoubleKoMatchResult,
+    advanceDoubleKoStep,
+    stepBackDoubleKo,
     togglePlayerDropOut,
     proceedToNextRound,
     stepBackOneRound,

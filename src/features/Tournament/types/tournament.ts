@@ -1,11 +1,12 @@
+// [2026-12-19] [18:32] - FEATURE: Typen für Spielsystem 'DOUBLE_KO' (Winner-Bracket, Loser-Bracket, Grand Final & Reset-Finale) ergänzt.
 // [2026-12-19] [18:24] - FEATURE: Typen für Spielsystem 'GROUPS_KO' (Gruppenphase, Gruppentabelle, Haupt- & Trostrunden-K.o.-Baum) ergänzt.
 // [2026-12-19] [18:06] - FEATURE: Optionale Setzung für Runde 1 ('isSeeded' auf TournamentPlayer, 'useSeeding' auf TournamentState) ergänzt.
 // [2026-12-19] [17:46] - FEATURE: Optionales Feld 'winningSets' (Standard 3) für automatische Satzeingabe ergänzt.
 // [2026-12-19] [17:15] - FEATURE: Typdefinitionen für das vereinfachte Schweizer System Turnier-Modul in PapaToDo.
 
-export type TournamentPhase = 'SETUP' | 'SWISS' | 'FINALS' | 'GROUPS' | 'KO' | 'FINISHED';
+export type TournamentPhase = 'SETUP' | 'SWISS' | 'FINALS' | 'GROUPS' | 'KO' | 'DOUBLE_KO' | 'FINISHED';
 
-export type TournamentSystem = 'SWISS' | 'GROUPS_KO';
+export type TournamentSystem = 'SWISS' | 'GROUPS_KO' | 'DOUBLE_KO';
 
 export type MemberSourceGroup = 'AKTIV' | 'JUGEND';
 
@@ -113,6 +114,29 @@ export interface KnockoutBracket {
   skipThirdPlace?: boolean;
 }
 
+export interface DoubleKoRound {
+  roundNumber: number;
+  name: string;
+  matches: KnockoutMatch[];
+}
+
+export interface DoubleKoState {
+  wbRounds: DoubleKoRound[];
+  lbRounds: DoubleKoRound[];
+  wbWinnerId: string | null;
+  lbWinnerId: string | null;
+  /** Verlierer der letzten WB-Runde, die noch ins Loser-Bracket eingespeist werden */
+  pendingWbLosers: Array<string | null>;
+  /** Sieger der letzten LB-Runde */
+  lbSurvivors: Array<string | null>;
+  /** Historie der WB-Runden-Indizes, deren Verlierer bereits ins LB eingespeist wurden */
+  fedWbRoundCount: number;
+  grandFinal: KnockoutMatch | null;
+  resetFinal: KnockoutMatch | null;
+  placements: Record<number, string>;
+  isFinished: boolean;
+}
+
 export interface TournamentState {
   id: string;
   title: string;
@@ -130,6 +154,7 @@ export interface TournamentState {
   groups?: TournamentGroup[];
   mainBracket?: KnockoutBracket | null;
   consolationBracket?: KnockoutBracket | null;
+  doubleKo?: DoubleKoState | null;
   players: TournamentPlayer[];
   rounds: TournamentRound[];
   /** Aktive Final-Blöcke (z. B. Block für Platz 1/2 und/oder Block für Platz 3/4) */

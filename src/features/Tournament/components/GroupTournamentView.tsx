@@ -1,3 +1,4 @@
+// [2026-12-19] [18:55] - UX-IMPROVEMENT: Optionaler Turnierbaum-Umschalter [ Eingabe-Liste | Turnierbaum ] für Haupt- & Trostrunde in GroupTournamentView ergänzt.
 // [2026-12-19] [18:35] - FEATURE: Hauptansicht für das Spielsystem 'Gruppenphase + K.o.' (Gruppentabellen, Spiel-Eingabe mit ±S Kurzeingabe, Hauptrunde, Trostrunde & Siegerehrung).
 
 import React, { useMemo, useState } from 'react';
@@ -5,6 +6,8 @@ import {
   ArrowLeft,
   Award,
   CheckCircle2,
+  GitBranch,
+  List,
   Play,
   RotateCcw,
   SkipForward,
@@ -19,6 +22,7 @@ import type {
   TournamentState,
 } from '../types/tournament';
 import { calculateGroupStandings } from '../utils/groupEngine';
+import { BracketTreeView } from './BracketTreeView';
 
 interface GroupTournamentViewProps {
   state: TournamentState;
@@ -57,6 +61,7 @@ export const GroupTournamentView: React.FC<GroupTournamentViewProps> = ({
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [koSubTab, setKoSubTab] = useState<'ko' | 'groups'>('ko');
+  const [koDisplayMode, setKoDisplayMode] = useState<'list' | 'tree'>('list');
   const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
 
   const winningSets = state.winningSets ?? 3;
@@ -631,29 +636,56 @@ export const GroupTournamentView: React.FC<GroupTournamentViewProps> = ({
 
       {/* Unter-Tabs ab K.-o.-Phase */}
       {(state.phase === 'KO' || state.phase === 'FINISHED') && (
-        <div className="px-3 sm:px-5 pt-1.5 flex gap-2 border-b border-gray-200 bg-white">
-          <button
-            type="button"
-            onClick={() => setKoSubTab('ko')}
-            className={`py-2 px-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
-              koSubTab === 'ko'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            K.-o.-Endrunde
-          </button>
-          <button
-            type="button"
-            onClick={() => setKoSubTab('groups')}
-            className={`py-2 px-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
-              koSubTab === 'groups'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            Gruppentabellen
-          </button>
+        <div className="px-3 sm:px-5 pt-1.5 flex items-center justify-between gap-2 border-b border-gray-200 bg-white flex-wrap">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setKoSubTab('ko')}
+              className={`py-2 px-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
+                koSubTab === 'ko'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              K.-o.-Endrunde
+            </button>
+            <button
+              type="button"
+              onClick={() => setKoSubTab('groups')}
+              className={`py-2 px-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
+                koSubTab === 'groups'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              Gruppentabellen
+            </button>
+          </div>
+
+          {koSubTab === 'ko' && (
+            <div className="inline-flex items-center rounded-lg border border-gray-300 bg-gray-50 p-0.5 text-xs font-semibold mb-1.5">
+              <button
+                type="button"
+                onClick={() => setKoDisplayMode('list')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  koDisplayMode === 'list' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Liste</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setKoDisplayMode('tree')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  koDisplayMode === 'tree' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>Turnierbaum</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -689,9 +721,103 @@ export const GroupTournamentView: React.FC<GroupTournamentViewProps> = ({
         )}
 
         {(state.phase === 'KO' || state.phase === 'FINISHED') && koSubTab === 'ko' && (
-          <div className="max-w-5xl mx-auto space-y-4">
-            {state.mainBracket && renderBracketSection(state.mainBracket)}
-            {state.consolationBracket && renderBracketSection(state.consolationBracket)}
+          <div className="max-w-6xl mx-auto space-y-4">
+            {koDisplayMode === 'tree' ? (
+              <>
+                {state.mainBracket && state.mainBracket.rounds.length > 0 && (
+                  <div className="space-y-3">
+                    <BracketTreeView
+                      title={state.mainBracket.title}
+                      rounds={state.mainBracket.rounds.map((r, rIdx) => ({
+                        title: r.name,
+                        matches: r.matches,
+                        editable:
+                          !state.mainBracket!.isFinished &&
+                          rIdx === state.mainBracket!.rounds.length - 1,
+                      }))}
+                      playerMap={playerMap}
+                      winningSets={winningSets}
+                      accentColor="emerald"
+                      onSetMatchResult={(rIdx, m, w, s1, s2) => {
+                        const round = state.mainBracket?.rounds[rIdx];
+                        if (round) {
+                          onSetKnockoutMatchResult('MAIN', round.roundNumber, m.id, w, s1, s2);
+                        }
+                      }}
+                    />
+                    {!state.mainBracket.isFinished && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={
+                            !state.mainBracket.rounds[
+                              state.mainBracket.rounds.length - 1
+                            ].matches.every((m) => m.isBye || m.winnerId !== null)
+                          }
+                          onClick={() => onAdvanceBracketRound('MAIN')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white rounded-lg"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Hauptrunde weiterschalten</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {state.consolationBracket && state.consolationBracket.rounds.length > 0 && (
+                  <div className="space-y-3">
+                    <BracketTreeView
+                      title={state.consolationBracket.title}
+                      rounds={state.consolationBracket.rounds.map((r, rIdx) => ({
+                        title: r.name,
+                        matches: r.matches,
+                        editable:
+                          !state.consolationBracket!.isFinished &&
+                          rIdx === state.consolationBracket!.rounds.length - 1,
+                      }))}
+                      playerMap={playerMap}
+                      winningSets={winningSets}
+                      accentColor="blue"
+                      onSetMatchResult={(rIdx, m, w, s1, s2) => {
+                        const round = state.consolationBracket?.rounds[rIdx];
+                        if (round) {
+                          onSetKnockoutMatchResult(
+                            'CONSOLATION',
+                            round.roundNumber,
+                            m.id,
+                            w,
+                            s1,
+                            s2
+                          );
+                        }
+                      }}
+                    />
+                    {!state.consolationBracket.isFinished && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={
+                            !state.consolationBracket.rounds[
+                              state.consolationBracket.rounds.length - 1
+                            ].matches.every((m) => m.isBye || m.winnerId !== null)
+                          }
+                          onClick={() => onAdvanceBracketRound('CONSOLATION')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white rounded-lg"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Trostrunde weiterschalten</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {state.mainBracket && renderBracketSection(state.mainBracket)}
+                {state.consolationBracket && renderBracketSection(state.consolationBracket)}
+              </>
+            )}
           </div>
         )}
       </div>

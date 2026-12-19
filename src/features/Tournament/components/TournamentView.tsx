@@ -1,3 +1,4 @@
+// [2026-12-19] [18:45] - FEATURE: Verzweigung auf 'DoubleKoView' für Spielsystem 'DOUBLE_KO' ergänzt.
 // [2026-12-19] [18:38] - FEATURE: Verzweigung auf 'GroupTournamentView' für Spielsystem 'GROUPS_KO' und Übergabe der Gruppen-Konfiguration an 'TournamentSetupView'.
 // [2026-12-19] [17:55] - UX-IMPROVEMENT: Kurzeingabe berücksichtigt bereits markierten Sieger (Zahl ohne Vorzeichen = Verlierersätze für den gewählten Sieger) und dreht Sätze beim Siegerwechsel mit.
 // [2026-12-19] [17:52] - UX-IMPROVEMENT: Ein-Feld-Kurzeingabe für Sätze (z. B. 2 = 3:2 für Spieler 1, -2 = 2:3 Niederlage für Spieler 1) inkl. Live-Anzeige.
@@ -29,6 +30,7 @@ import { calculateStandings } from '../utils/swissEngine';
 import { TournamentMatrixView } from './TournamentMatrixView';
 import { TournamentSetupView } from './TournamentSetupView';
 import { GroupTournamentView } from './GroupTournamentView';
+import { DoubleKoView } from './DoubleKoView';
 
 export const TournamentView: React.FC = () => {
   const { helpers } = useClubStore();
@@ -52,6 +54,7 @@ export const TournamentView: React.FC = () => {
     removePlayerInSetup,
     startFirstRound,
     startGroupsPhase,
+    startDoubleKoPhase,
     setMatchResult,
     setGroupMatchResult,
     startKnockoutPhase,
@@ -59,6 +62,9 @@ export const TournamentView: React.FC = () => {
     advanceBracketRound,
     finishConsolationWithoutThirdPlace,
     stepBackInGroupsOrKo,
+    setDoubleKoMatchResult,
+    advanceDoubleKoStep,
+    stepBackDoubleKo,
     togglePlayerDropOut,
     proceedToNextRound,
     stepBackOneRound,
@@ -252,8 +258,22 @@ export const TournamentView: React.FC = () => {
           onRemovePlayer={removePlayerInSetup}
           onStartFirstRound={startFirstRound}
           onStartGroupsPhase={startGroupsPhase}
+          onStartDoubleKoPhase={startDoubleKoPhase}
         />
       </div>
+    );
+  }
+
+  if (state.system === 'DOUBLE_KO' && state.doubleKo) {
+    return (
+      <DoubleKoView
+        state={state}
+        doubleKo={state.doubleKo}
+        onSetMatchResult={setDoubleKoMatchResult}
+        onAdvanceStep={advanceDoubleKoStep}
+        onStepBack={stepBackDoubleKo}
+        onReset={resetTournament}
+      />
     );
   }
 

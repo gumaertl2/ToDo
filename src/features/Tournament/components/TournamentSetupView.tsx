@@ -1,3 +1,4 @@
+// [2026-12-19] [18:40] - FEATURE: Drittes Spielsystem 'Doppel-K.o.' in Setup-Auswahl und Start-Button ergänzt.
 // [2026-12-19] [18:30] - FEATURE: Spielsystem-Auswahl ('Schweizer System' vs. 'Gruppen + K.o.') inkl. Gruppenanzahl, Weiterkommen & Trostrunden-Toggle ergänzt.
 // [2026-12-19] [18:10] - FEATURE: Optionaler Setz-Umschalter ('Reiner Zufall' vs. 'Hälfte setzen') inkl. manuellem ★-Toggle pro Spieler in der Teilnehmerliste.
 // [2026-12-19] [17:47] - FEATURE: Eingabe für 'Gewinnsätze' (Standard 3) im Turnier-Setup ergänzt.
@@ -36,6 +37,7 @@ interface TournamentSetupViewProps {
   onRemovePlayer: (playerId: string) => void;
   onStartFirstRound: () => void;
   onStartGroupsPhase: () => void;
+  onStartDoubleKoPhase: () => void;
 }
 
 export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
@@ -63,6 +65,7 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
   onRemovePlayer,
   onStartFirstRound,
   onStartGroupsPhase,
+  onStartDoubleKoPhase,
 }) => {
   const [selectedGroups, setSelectedGroups] = useState<MemberSourceGroup[]>([]);
   const [manualName, setManualName] = useState('');
@@ -117,11 +120,11 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             <span>Turnier einrichten</span>
           </div>
 
-          <div className="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-xs font-semibold">
+          <div className="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-xs font-semibold flex-wrap">
             <button
               type="button"
               onClick={() => onSystemChange('SWISS')}
-              className={`px-3 py-1.5 rounded-md transition-colors ${
+              className={`px-2.5 py-1.5 rounded-md transition-colors ${
                 system === 'SWISS' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
               }`}
             >
@@ -130,13 +133,24 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             <button
               type="button"
               onClick={() => onSystemChange('GROUPS_KO')}
-              className={`px-3 py-1.5 rounded-md transition-colors ${
+              className={`px-2.5 py-1.5 rounded-md transition-colors ${
                 system === 'GROUPS_KO'
                   ? 'bg-blue-600 text-white'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
               Gruppen + K.o.
+            </button>
+            <button
+              type="button"
+              onClick={() => onSystemChange('DOUBLE_KO')}
+              className={`px-2.5 py-1.5 rounded-md transition-colors ${
+                system === 'DOUBLE_KO'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Doppel-K.o.
             </button>
           </div>
         </div>
@@ -184,7 +198,7 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
                 )}
               </div>
             </div>
-          ) : (
+          ) : system === 'GROUPS_KO' ? (
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">
                 Anzahl Gruppen{' '}
@@ -200,6 +214,10 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
                 onChange={(e) => onGroupCountChange(Number(e.target.value) || 1)}
                 className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+            </div>
+          ) : (
+            <div className="flex items-end pb-2 text-xs text-gray-600">
+              Ausscheiden erst nach 2 Niederlagen
             </div>
           )}
 
@@ -429,7 +447,7 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
                 : `1. Runde per Zufall auslosen (${players.length} Spieler)`}
             </span>
           </button>
-        ) : (
+        ) : system === 'GROUPS_KO' ? (
           <button
             type="button"
             onClick={onStartGroupsPhase}
@@ -440,6 +458,16 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             <span>
               {groupCount} {groupCount === 1 ? 'Gruppe' : 'Gruppen'} auslosen ({players.length} Spieler)
             </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartDoubleKoPhase}
+            disabled={players.length < 2}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
+          >
+            <Play className="w-4 h-4" />
+            <span>Doppel-K.o. starten ({players.length} Spieler)</span>
           </button>
         )}
       </div>
