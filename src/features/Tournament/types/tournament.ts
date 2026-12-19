@@ -1,8 +1,11 @@
+// [2026-12-19] [18:24] - FEATURE: Typen für Spielsystem 'GROUPS_KO' (Gruppenphase, Gruppentabelle, Haupt- & Trostrunden-K.o.-Baum) ergänzt.
 // [2026-12-19] [18:06] - FEATURE: Optionale Setzung für Runde 1 ('isSeeded' auf TournamentPlayer, 'useSeeding' auf TournamentState) ergänzt.
 // [2026-12-19] [17:46] - FEATURE: Optionales Feld 'winningSets' (Standard 3) für automatische Satzeingabe ergänzt.
 // [2026-12-19] [17:15] - FEATURE: Typdefinitionen für das vereinfachte Schweizer System Turnier-Modul in PapaToDo.
 
-export type TournamentPhase = 'SETUP' | 'SWISS' | 'FINALS' | 'FINISHED';
+export type TournamentPhase = 'SETUP' | 'SWISS' | 'FINALS' | 'GROUPS' | 'KO' | 'FINISHED';
+
+export type TournamentSystem = 'SWISS' | 'GROUPS_KO';
 
 export type MemberSourceGroup = 'AKTIV' | 'JUGEND';
 
@@ -54,15 +57,79 @@ export interface FinalsBracketState {
   resolvedRanks: Record<number, string>;
 }
 
+export interface GroupMatch {
+  id: string;
+  roundNumber: number;
+  player1Id: string;
+  player2Id: string;
+  winnerId: string | null;
+  setsPlayer1?: number;
+  setsPlayer2?: number;
+}
+
+export interface TournamentGroup {
+  id: string;
+  name: string; // z. B. "Gruppe A"
+  playerIds: string[];
+  matches: GroupMatch[];
+}
+
+export interface GroupStanding {
+  player: TournamentPlayer;
+  rank: number;
+  played: number;
+  wins: number;
+  losses: number;
+  setsWon: number;
+  setsLost: number;
+  setDiff: number;
+}
+
+export interface KnockoutMatch {
+  id: string;
+  player1Id: string;
+  player2Id: string | null;
+  winnerId: string | null;
+  isBye: boolean;
+  setsPlayer1?: number;
+  setsPlayer2?: number;
+  label?: string;
+}
+
+export interface KnockoutRound {
+  roundNumber: number;
+  name: string; // z. B. "Viertelfinale", "Halbfinale", "Finale & Platz 3"
+  matches: KnockoutMatch[];
+}
+
+export interface KnockoutBracket {
+  id: 'MAIN' | 'CONSOLATION';
+  title: string;
+  rounds: KnockoutRound[];
+  /** Wird nach Halbfinale gesetzt, wenn Platz 1-4 (oder bei Verzicht in Trostrunde Platz 1-2) feststehen */
+  placements: Record<number, string>; // rank -> playerId
+  isFinished: boolean;
+  /** Optionales Überspringen von Spiel um Platz 3 in der Trostrunde */
+  skipThirdPlace?: boolean;
+}
+
 export interface TournamentState {
   id: string;
   title: string;
+  system?: TournamentSystem;
   phase: TournamentPhase;
   plannedRounds: number;
   /** Anzahl der Gewinnsätze (Standard: 3 für Best-of-5) */
   winningSets?: number;
-  /** true = Hälfte setzen + andere Hälfte zulosen in Runde 1 */
+  /** true = Hälfte setzen + andere Hälfte zulosen in Runde 1 / Gruppenköpfe setzen */
   useSeeding?: boolean;
+  /** Gruppenphase-Konfiguration */
+  groupCount?: number;
+  qualifiersPerGroup?: number;
+  enableConsolation?: boolean;
+  groups?: TournamentGroup[];
+  mainBracket?: KnockoutBracket | null;
+  consolationBracket?: KnockoutBracket | null;
   players: TournamentPlayer[];
   rounds: TournamentRound[];
   /** Aktive Final-Blöcke (z. B. Block für Platz 1/2 und/oder Block für Platz 3/4) */

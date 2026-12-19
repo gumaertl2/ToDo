@@ -1,3 +1,4 @@
+// [2026-12-19] [18:30] - FEATURE: Spielsystem-Auswahl ('Schweizer System' vs. 'Gruppen + K.o.') inkl. Gruppenanzahl, Weiterkommen & Trostrunden-Toggle ergänzt.
 // [2026-12-19] [18:10] - FEATURE: Optionaler Setz-Umschalter ('Reiner Zufall' vs. 'Hälfte setzen') inkl. manuellem ★-Toggle pro Spieler in der Teilnehmerliste.
 // [2026-12-19] [17:47] - FEATURE: Eingabe für 'Gewinnsätze' (Standard 3) im Turnier-Setup ergänzt.
 // [2026-12-19] [17:27] - UX-IMPROVEMENT: Teilnehmerliste kompakter (py-1, 2-spaltig ab Tablet/Desktop) für bessere Übersicht bei 16+ Spielern.
@@ -6,18 +7,27 @@
 import React, { useMemo, useState } from 'react';
 import { Play, Plus, Shuffle, Star, Trash2, UserCheck, Users } from 'lucide-react';
 import type { Helper } from '../../../core/types/models';
-import type { MemberSourceGroup, TournamentPlayer } from '../types/tournament';
+import type { MemberSourceGroup, TournamentPlayer, TournamentSystem } from '../types/tournament';
 import { suggestRoundsCount } from '../utils/swissEngine';
+import { suggestGroupCount } from '../utils/groupEngine';
 
 interface TournamentSetupViewProps {
   title: string;
+  system: TournamentSystem;
   plannedRounds: number;
+  groupCount: number;
+  qualifiersPerGroup: number;
+  enableConsolation: boolean;
   winningSets: number;
   useSeeding: boolean;
   players: TournamentPlayer[];
   helpers: Helper[];
   onTitleChange: (title: string) => void;
+  onSystemChange: (system: TournamentSystem) => void;
   onPlannedRoundsChange: (rounds: number) => void;
+  onGroupCountChange: (count: number) => void;
+  onQualifiersPerGroupChange: (count: number) => void;
+  onEnableConsolationChange: (enabled: boolean) => void;
   onWinningSetsChange: (sets: number) => void;
   onUseSeedingChange: (enabled: boolean) => void;
   onTogglePlayerSeed: (playerId: string) => void;
@@ -25,17 +35,26 @@ interface TournamentSetupViewProps {
   onAddManualPlayer: (name: string) => void;
   onRemovePlayer: (playerId: string) => void;
   onStartFirstRound: () => void;
+  onStartGroupsPhase: () => void;
 }
 
 export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
   title,
+  system,
   plannedRounds,
+  groupCount,
+  qualifiersPerGroup,
+  enableConsolation,
   winningSets,
   useSeeding,
   players,
   helpers,
   onTitleChange,
+  onSystemChange,
   onPlannedRoundsChange,
+  onGroupCountChange,
+  onQualifiersPerGroupChange,
+  onEnableConsolationChange,
   onWinningSetsChange,
   onUseSeedingChange,
   onTogglePlayerSeed,
@@ -43,6 +62,7 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
   onAddManualPlayer,
   onRemovePlayer,
   onStartFirstRound,
+  onStartGroupsPhase,
 }) => {
   const [selectedGroups, setSelectedGroups] = useState<MemberSourceGroup[]>([]);
   const [manualName, setManualName] = useState('');
@@ -58,6 +78,11 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
 
   const suggestedRounds = useMemo(
     () => suggestRoundsCount(players.length),
+    [players.length]
+  );
+
+  const suggestedGroups = useMemo(
+    () => suggestGroupCount(players.length),
     [players.length]
   );
 
@@ -84,11 +109,36 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
 
   return (
     <div className="p-3 sm:p-5 space-y-5 max-w-4xl mx-auto">
-      {/* Turniername & Rundenanzahl */}
+      {/* Turniername & Spielsystem */}
       <div className="bg-gray-50 rounded-xl p-4 border border-gray-200/80 space-y-4">
-        <div className="flex items-center gap-2 text-gray-900 font-bold text-base">
-          <Shuffle className="w-5 h-5 text-blue-600 shrink-0" />
-          <span>Turnier einrichten (Schweizer System)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-gray-900 font-bold text-base">
+            <Shuffle className="w-5 h-5 text-blue-600 shrink-0" />
+            <span>Turnier einrichten</span>
+          </div>
+
+          <div className="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => onSystemChange('SWISS')}
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                system === 'SWISS' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Schweizer System
+            </button>
+            <button
+              type="button"
+              onClick={() => onSystemChange('GROUPS_KO')}
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                system === 'GROUPS_KO'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              Gruppen + K.o.
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -105,34 +155,53 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">
-              Anzahl Runden{' '}
-              <span className="text-blue-600 font-normal">
-                (Vorschlag: {suggestedRounds})
-              </span>
-            </label>
-            <div className="flex items-center gap-2">
+          {system === 'SWISS' ? (
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Anzahl Runden{' '}
+                <span className="text-blue-600 font-normal">
+                  (Vorschlag: {suggestedRounds})
+                </span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={plannedRounds}
+                  onChange={(e) => onPlannedRoundsChange(Number(e.target.value) || 1)}
+                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {plannedRounds !== suggestedRounds && players.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => onPlannedRoundsChange(suggestedRounds)}
+                    className="px-2.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg whitespace-nowrap"
+                    title="Empfohlene Rundenanzahl (x + 2) übernehmen"
+                  >
+                    {suggestedRounds} setzen
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Anzahl Gruppen{' '}
+                <span className="text-blue-600 font-normal">
+                  (Vorschlag: {suggestedGroups})
+                </span>
+              </label>
               <input
                 type="number"
                 min={1}
-                max={20}
-                value={plannedRounds}
-                onChange={(e) => onPlannedRoundsChange(Number(e.target.value) || 1)}
+                max={8}
+                value={groupCount}
+                onChange={(e) => onGroupCountChange(Number(e.target.value) || 1)}
                 className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              {plannedRounds !== suggestedRounds && players.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => onPlannedRoundsChange(suggestedRounds)}
-                  className="px-2.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg whitespace-nowrap"
-                  title="Empfohlene Rundenanzahl (x + 2) übernehmen"
-                >
-                  {suggestedRounds} setzen
-                </button>
-              )}
             </div>
-          </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">
@@ -149,6 +218,36 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             />
           </div>
         </div>
+
+        {system === 'GROUPS_KO' && (
+          <div className="pt-2 border-t border-gray-200/80 flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-gray-700">
+                Weiterkommen pro Gruppe (Hauptrunde):
+              </label>
+              <select
+                value={qualifiersPerGroup}
+                onChange={(e) => onQualifiersPerGroupChange(Number(e.target.value))}
+                className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value={1}>Top 1 pro Gruppe</option>
+                <option value={2}>Top 2 pro Gruppe</option>
+                <option value={3}>Top 3 pro Gruppe</option>
+                <option value={4}>Top 4 pro Gruppe</option>
+              </select>
+            </div>
+
+            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-gray-700">
+              <input
+                type="checkbox"
+                checked={enableConsolation}
+                onChange={(e) => onEnableConsolationChange(e.target.checked)}
+                className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Trostrunde für übrige Spieler aktivieren</span>
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Automatischer Vorschlag aus Vereinsmitgliedern */}
@@ -316,19 +415,33 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
 
       {/* Start-Button */}
       <div className="flex justify-end pt-1">
-        <button
-          type="button"
-          onClick={onStartFirstRound}
-          disabled={players.length < 2}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
-        >
-          <Play className="w-4 h-4" />
-          <span>
-            {useSeeding
-              ? `1. Runde mit Setzung auslosen (${players.length} Spieler)`
-              : `1. Runde per Zufall auslosen (${players.length} Spieler)`}
-          </span>
-        </button>
+        {system === 'SWISS' ? (
+          <button
+            type="button"
+            onClick={onStartFirstRound}
+            disabled={players.length < 2}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
+          >
+            <Play className="w-4 h-4" />
+            <span>
+              {useSeeding
+                ? `1. Runde mit Setzung auslosen (${players.length} Spieler)`
+                : `1. Runde per Zufall auslosen (${players.length} Spieler)`}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartGroupsPhase}
+            disabled={players.length < 2}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
+          >
+            <Play className="w-4 h-4" />
+            <span>
+              {groupCount} {groupCount === 1 ? 'Gruppe' : 'Gruppen'} auslosen ({players.length} Spieler)
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

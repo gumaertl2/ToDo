@@ -1,3 +1,4 @@
+// [2026-12-19] [18:38] - FEATURE: Verzweigung auf 'GroupTournamentView' für Spielsystem 'GROUPS_KO' und Übergabe der Gruppen-Konfiguration an 'TournamentSetupView'.
 // [2026-12-19] [17:55] - UX-IMPROVEMENT: Kurzeingabe berücksichtigt bereits markierten Sieger (Zahl ohne Vorzeichen = Verlierersätze für den gewählten Sieger) und dreht Sätze beim Siegerwechsel mit.
 // [2026-12-19] [17:52] - UX-IMPROVEMENT: Ein-Feld-Kurzeingabe für Sätze (z. B. 2 = 3:2 für Spieler 1, -2 = 2:3 Niederlage für Spieler 1) inkl. Live-Anzeige.
 // [2026-12-19] [17:47] - FEATURE: Auto-Vervollständigung bei Satzeingabe basierend auf 'winningSets' (z. B. 1 eingeben -> Gegner gewinnt 3:1).
@@ -27,6 +28,7 @@ import type { PlayerStanding, TournamentMatch, TournamentPlayer } from '../types
 import { calculateStandings } from '../utils/swissEngine';
 import { TournamentMatrixView } from './TournamentMatrixView';
 import { TournamentSetupView } from './TournamentSetupView';
+import { GroupTournamentView } from './GroupTournamentView';
 
 export const TournamentView: React.FC = () => {
   const { helpers } = useClubStore();
@@ -37,7 +39,11 @@ export const TournamentView: React.FC = () => {
     isCurrentRoundComplete,
     lastDrawNotice,
     setTitle,
+    setSystem,
     setPlannedRounds,
+    setGroupCount,
+    setQualifiersPerGroup,
+    setEnableConsolation,
     setWinningSets,
     setUseSeeding,
     togglePlayerSeed,
@@ -45,7 +51,14 @@ export const TournamentView: React.FC = () => {
     addManualPlayer,
     removePlayerInSetup,
     startFirstRound,
+    startGroupsPhase,
     setMatchResult,
+    setGroupMatchResult,
+    startKnockoutPhase,
+    setKnockoutMatchResult,
+    advanceBracketRound,
+    finishConsolationWithoutThirdPlace,
+    stepBackInGroupsOrKo,
     togglePlayerDropOut,
     proceedToNextRound,
     stepBackOneRound,
@@ -216,13 +229,21 @@ export const TournamentView: React.FC = () => {
       <div className="h-full overflow-y-auto">
         <TournamentSetupView
           title={state.title}
+          system={state.system ?? 'SWISS'}
           plannedRounds={state.plannedRounds}
+          groupCount={state.groupCount ?? 4}
+          qualifiersPerGroup={state.qualifiersPerGroup ?? 2}
+          enableConsolation={state.enableConsolation !== false}
           winningSets={winningSets}
           useSeeding={Boolean(state.useSeeding)}
           players={state.players}
           helpers={helpers}
           onTitleChange={setTitle}
+          onSystemChange={setSystem}
           onPlannedRoundsChange={setPlannedRounds}
+          onGroupCountChange={setGroupCount}
+          onQualifiersPerGroupChange={setQualifiersPerGroup}
+          onEnableConsolationChange={setEnableConsolation}
           onWinningSetsChange={setWinningSets}
           onUseSeedingChange={(enabled) => setUseSeeding(enabled, helpers)}
           onTogglePlayerSeed={togglePlayerSeed}
@@ -230,8 +251,24 @@ export const TournamentView: React.FC = () => {
           onAddManualPlayer={addManualPlayer}
           onRemovePlayer={removePlayerInSetup}
           onStartFirstRound={startFirstRound}
+          onStartGroupsPhase={startGroupsPhase}
         />
       </div>
+    );
+  }
+
+  if (state.system === 'GROUPS_KO') {
+    return (
+      <GroupTournamentView
+        state={state}
+        onSetGroupMatchResult={setGroupMatchResult}
+        onStartKnockoutPhase={startKnockoutPhase}
+        onSetKnockoutMatchResult={setKnockoutMatchResult}
+        onAdvanceBracketRound={advanceBracketRound}
+        onFinishConsolationWithoutThirdPlace={finishConsolationWithoutThirdPlace}
+        onStepBack={stepBackInGroupsOrKo}
+        onReset={resetTournament}
+      />
     );
   }
 

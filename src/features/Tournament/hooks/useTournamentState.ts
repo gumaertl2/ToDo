@@ -1,3 +1,4 @@
+// [2026-12-19] [18:27] - FEATURE: State & Actions für 'GROUPS_KO' (Gruppenphase, Hauptrunde & optionale Trostrunde inkl. Auto-Save) ergänzt.
 // [2026-12-19] [18:08] - FEATURE: Setzung für Runde 1 ('setUseSeeding' mit optionalem Ranglisten-Vorschlag aus PapaToDo + 'togglePlayerSeed').
 // [2026-12-19] [17:46] - FEATURE: 'winningSets' (Standard 3) inkl. 'setWinningSets' im Turnier-State ergänzt.
 // [2026-12-19] [17:27] - FEATURE: 'swapPlayersInRound' ergänzt, um zwei Spieler in der aktuellen Runde manuell zu tauschen (inkl. Rematch-Hinweis).
@@ -15,6 +16,7 @@ import type {
   MemberSourceGroup,
   TournamentPlayer,
   TournamentState,
+  TournamentSystem,
 } from '../types/tournament';
 import {
   advanceFinalsRound,
@@ -24,17 +26,31 @@ import {
   initializeFinalsAfterSwiss,
   suggestRoundsCount,
 } from '../utils/swissEngine';
+import {
+  advanceKnockoutBracket,
+  buildKnockoutBracket,
+  buildQualifiersFromGroups,
+  generateGroups,
+  suggestGroupCount,
+} from '../utils/groupEngine';
 
 const STORAGE_KEY = 'papatodo_swiss_tournament_v1';
 
 function createInitialState(): TournamentState {
   return {
     id: `t-${Date.now()}`,
-    title: 'Vereinsturnier (Schweizer System)',
+    title: 'Vereinsturnier',
+    system: 'SWISS',
     phase: 'SETUP',
     plannedRounds: 6,
     winningSets: 3,
     useSeeding: false,
+    groupCount: 4,
+    qualifiersPerGroup: 2,
+    enableConsolation: true,
+    groups: [],
+    mainBracket: null,
+    consolationBracket: null,
     players: [],
     rounds: [],
     activeFinalsBlocks: [],
@@ -53,11 +69,18 @@ function loadFromStorage(): TournamentState {
     }
     return {
       id: parsed.id ?? `t-${Date.now()}`,
-      title: parsed.title ?? 'Vereinsturnier (Schweizer System)',
+      title: parsed.title ?? 'Vereinsturnier',
+      system: parsed.system ?? 'SWISS',
       phase: parsed.phase ?? 'SETUP',
       plannedRounds: typeof parsed.plannedRounds === 'number' ? parsed.plannedRounds : 6,
       winningSets: typeof parsed.winningSets === 'number' ? parsed.winningSets : 3,
       useSeeding: Boolean(parsed.useSeeding),
+      groupCount: typeof parsed.groupCount === 'number' ? parsed.groupCount : 4,
+      qualifiersPerGroup: typeof parsed.qualifiersPerGroup === 'number' ? parsed.qualifiersPerGroup : 2,
+      enableConsolation: parsed.enableConsolation !== undefined ? parsed.enableConsolation : true,
+      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+      mainBracket: parsed.mainBracket ?? null,
+      consolationBracket: parsed.consolationBracket ?? null,
       players: parsed.players,
       rounds: parsed.rounds,
       activeFinalsBlocks: parsed.activeFinalsBlocks ?? [],
@@ -113,6 +136,36 @@ export function useTournamentState() {
     [updateAndSave]
   );
 
+  const setSystem = useCallback(
+    (system: TournamentSystem) => {
+      updateAndSave((prev) => ({ ...prev, system }));
+    },
+    [updateAndSave]
+  );
+
+  const setGroupCount = useCallback(
+    (count: number) => {
+      const clamped = Math.max(1, Math.min(8, count));
+      updateAndSave((prev) => ({ ...prev, groupCount: clamped }));
+    },
+    [updateAndSave]
+  );
+
+  const setQualifiersPerGroup = useCallback(
+    (count: number) => {
+      const clamped = Math.max(1, Math.min(4, count));
+      updateAndSave((prev) => ({ ...prev, qualifiersPerGroup: clamped }));
+    },
+    [updateAndSave]
+  );
+
+  const setEnableConsolation = useCallback(
+    (enabled: boolean) => {
+      updateAndSave((prev) => ({ ...prev, enableConsolation: enabled }));
+    },
+    [updateAndSave]
+  );
+
   const setWinningSets = useCallback(
     (sets: number) => {
       const clamped = Math.max(1, Math.min(5, sets));
@@ -144,6 +197,7 @@ export function useTournamentState() {
           ...prev,
           players: combined,
           plannedRounds: suggestRoundsCount(combined.length),
+          groupCount: suggestGroupCount(combined.length),
         };
       });
     },
@@ -166,6 +220,7 @@ export function useTournamentState() {
           ...prev,
           players,
           plannedRounds: suggestRoundsCount(players.length),
+          groupCount: suggestGroupCount(players.length),
         };
       });
     },
@@ -181,6 +236,7 @@ export function useTournamentState() {
           ...prev,
           players,
           plannedRounds: suggestRoundsCount(players.length),
+          groupCount: suggestGroupCount(players.length),
         };
       });
     },
@@ -560,6 +616,196 @@ export function useTournamentState() {
     [updateAndSave]
   );
 
+  // === GRUPPENPHASE + K.O. ACTIONS ===
+
+  const startGroupsPhase = useCallback(() => {
+    setLastDrawNotice(null);
+    updateAndSave((prev) => {
+      if (prev.phase !== 'SETUP' || prev.players.length < 2) return prev;
+      const gCount = prev.groupCount ?? suggestGroupCount(prev.players.length);
+      const groups = generateGroups(prev.players, gCount, Boolean(prev.useSeeding));
+      return {
+        ...prev,
+        system: 'GROUPS_KO',
+        phase: 'GROUPS',
+        groups,
+        mainBracket: null,
+        consolationBracket: null,
+      };
+    });
+  }, [updateAndSave]);
+
+  const setGroupMatchResult = useCallback(
+    (
+      groupId: string,
+      matchId: string,
+      winnerId: string | null,
+      setsPlayer1?: number,
+      setsPlayer2?: number
+    ) => {
+      updateAndSave((prev) => ({
+        ...prev,
+        groups: (prev.groups ?? []).map((g) => {
+          if (g.id !== groupId) return g;
+          return {
+            ...g,
+            matches: g.matches.map((m) =>
+              m.id === matchId ? { ...m, winnerId, setsPlayer1, setsPlayer2 } : m
+            ),
+          };
+        }),
+      }));
+    },
+    [updateAndSave]
+  );
+
+  const startKnockoutPhase = useCallback(() => {
+    updateAndSave((prev) => {
+      const groups = prev.groups ?? [];
+      if (groups.length === 0) return prev;
+      const quals = prev.qualifiersPerGroup ?? 2;
+      const enableConsolation = prev.enableConsolation !== false;
+      const { mainSeeds, consolationSeeds } = buildQualifiersFromGroups(
+        groups,
+        prev.players,
+        quals,
+        enableConsolation
+      );
+
+      const mainBracket = buildKnockoutBracket('MAIN', 'Hauptrunde', mainSeeds);
+      const consolationBracket = enableConsolation
+        ? buildKnockoutBracket('CONSOLATION', 'Trostrunde', consolationSeeds)
+        : null;
+
+      return {
+        ...prev,
+        phase: 'KO',
+        mainBracket,
+        consolationBracket,
+      };
+    });
+  }, [updateAndSave]);
+
+  const setKnockoutMatchResult = useCallback(
+    (
+      bracketId: 'MAIN' | 'CONSOLATION',
+      roundNumber: number,
+      matchId: string,
+      winnerId: string | null,
+      setsPlayer1?: number,
+      setsPlayer2?: number
+    ) => {
+      updateAndSave((prev) => {
+        const key = bracketId === 'MAIN' ? 'mainBracket' : 'consolationBracket';
+        const bracket = prev[key];
+        if (!bracket) return prev;
+
+        const updatedBracket = {
+          ...bracket,
+          rounds: bracket.rounds.map((r) => {
+            if (r.roundNumber !== roundNumber) return r;
+            return {
+              ...r,
+              matches: r.matches.map((m) =>
+                m.id === matchId && !m.isBye
+                  ? { ...m, winnerId, setsPlayer1, setsPlayer2 }
+                  : m
+              ),
+            };
+          }),
+        };
+
+        return {
+          ...prev,
+          [key]: updatedBracket,
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const advanceBracketRound = useCallback(
+    (bracketId: 'MAIN' | 'CONSOLATION') => {
+      updateAndSave((prev) => {
+        const key = bracketId === 'MAIN' ? 'mainBracket' : 'consolationBracket';
+        const bracket = prev[key];
+        if (!bracket) return prev;
+        const nextBracket = advanceKnockoutBracket(bracket);
+
+        const nextMain = bracketId === 'MAIN' ? nextBracket : prev.mainBracket;
+        const nextCons = bracketId === 'CONSOLATION' ? nextBracket : prev.consolationBracket;
+
+        const mainDone = !nextMain || nextMain.isFinished;
+        const consDone = !nextCons || nextCons.isFinished;
+
+        return {
+          ...prev,
+          [key]: nextBracket,
+          phase: mainDone && consDone ? 'FINISHED' : prev.phase,
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  /** Ermöglicht das Überspringen des Spiels um Platz 3 in der Trostrunde */
+  const finishConsolationWithoutThirdPlace = useCallback(() => {
+    updateAndSave((prev) => {
+      const bracket = prev.consolationBracket;
+      if (!bracket || bracket.rounds.length === 0) return prev;
+      const lastRound = bracket.rounds[bracket.rounds.length - 1];
+      const finalMatch = lastRound.matches.find((m) => m.label === 'Finale');
+      if (!finalMatch || !finalMatch.winnerId) return prev;
+
+      const placements = { ...bracket.placements };
+      placements[1] = finalMatch.winnerId;
+      if (finalMatch.player2Id) {
+        placements[2] =
+          finalMatch.winnerId === finalMatch.player1Id
+            ? finalMatch.player2Id
+            : finalMatch.player1Id;
+      }
+
+      const nextCons = {
+        ...bracket,
+        placements,
+        isFinished: true,
+        skipThirdPlace: true,
+      };
+
+      const mainDone = !prev.mainBracket || prev.mainBracket.isFinished;
+      return {
+        ...prev,
+        consolationBracket: nextCons,
+        phase: mainDone ? 'FINISHED' : prev.phase,
+      };
+    });
+  }, [updateAndSave]);
+
+  const stepBackInGroupsOrKo = useCallback(() => {
+    updateAndSave((prev) => {
+      if (prev.phase === 'FINISHED' && prev.system === 'GROUPS_KO') {
+        return { ...prev, phase: 'KO' };
+      }
+      if (prev.phase === 'KO') {
+        return {
+          ...prev,
+          phase: 'GROUPS',
+          mainBracket: null,
+          consolationBracket: null,
+        };
+      }
+      if (prev.phase === 'GROUPS') {
+        return {
+          ...prev,
+          phase: 'SETUP',
+          groups: [],
+        };
+      }
+      return prev;
+    });
+  }, [updateAndSave]);
+
   const resetTournament = useCallback(() => {
     setLastDrawNotice(null);
     const fresh = createInitialState();
@@ -583,7 +829,11 @@ export function useTournamentState() {
     isCurrentRoundComplete,
     lastDrawNotice,
     setTitle,
+    setSystem,
     setPlannedRounds,
+    setGroupCount,
+    setQualifiersPerGroup,
+    setEnableConsolation,
     setWinningSets,
     setUseSeeding,
     togglePlayerSeed,
@@ -591,7 +841,14 @@ export function useTournamentState() {
     addManualPlayer,
     removePlayerInSetup,
     startFirstRound,
+    startGroupsPhase,
     setMatchResult,
+    setGroupMatchResult,
+    startKnockoutPhase,
+    setKnockoutMatchResult,
+    advanceBracketRound,
+    finishConsolationWithoutThirdPlace,
+    stepBackInGroupsOrKo,
     togglePlayerDropOut,
     proceedToNextRound,
     stepBackOneRound,
