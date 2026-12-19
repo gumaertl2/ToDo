@@ -1,3 +1,4 @@
+// [2026-12-19] [17:25] - FEATURE: Neuen Tab 'Turnier' (Schweizer System) unter 'Verein & Rechte' für Mitglieder-Verwalter ('canManageMitglieder') integriert.
 // [2026-12-10] [16:48] - UX-CLEANUP: Aktive Halbserien-Anzeige ('RL: ...') einmalig und platzsparend links neben/unter der Überschrift 'Verein & Rechte' platziert; 'Rangliste'-Button rechts wieder kompakt gehalten, damit keine Nachbar-Buttons verdrängt werden.
 // [2026-12-10] [16:31] - UX-IMPROVEMENT: Aktuell aktive Halbserie (z. B. 'Vorrunde 26/27' bzw. mobil 'VR 26/27') direkt im gelben 'Rangliste'-Button oben rechts sichtbar gemacht (gilt für 'Mitglieder' und 'Teams & Gruppen').
 // [2026-12-09] [16:41] - UX-IMPROVEMENT: Button 'Rangliste' aus der unteren Tabellen-Filterleiste nach oben rechts in den Haupt-Header von 'Verein & Rechte' verschoben (sichtbar in 'Mitglieder' und 'Teams & Gruppen').
@@ -38,7 +39,8 @@ import { SpielerTab } from './tabs/SpielerTab';
 import { MitgliederTab } from './tabs/MitgliederTab';
 import { RollenTab } from './tabs/RollenTab';
 import { EhrungenTab } from './tabs/EhrungenTab';
-import { TeamsTab } from './tabs/TeamsTab'; 
+import { TeamsTab } from './tabs/TeamsTab';
+import { TournamentView } from '../Tournament/components/TournamentView';
 
 import type { Helper, User, Group, AgendaItem, Team } from '../../core/types/models'; 
 
@@ -54,10 +56,10 @@ export const UsersView: React.FC = () => {
   const activePeriods = useMemo(() => getClubActivePeriods(helpers), [helpers]);
   const activePeriodLabel = useMemo(() => formatActivePeriodsSummary(activePeriods, false), [activePeriods]);
   
-  const requestedTab = (location.state as { tab?: 'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'; targetYear?: number } | null)?.tab;
+  const requestedTab = (location.state as { tab?: 'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen' | 'turnier'; targetYear?: number } | null)?.tab;
   const requestedTargetYear = (location.state as { targetYear?: number } | null)?.targetYear;
 
-  const [activeTab, setActiveTab] = useState<'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen'>(requestedTab || 'mitglieder');
+  const [activeTab, setActiveTab] = useState<'appusers' | 'spieler' | 'mitglieder' | 'teams' | 'rollen' | 'ehrungen' | 'turnier'>(requestedTab || 'mitglieder');
   
   const [isHelperModalOpen, setIsHelperModalOpen] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
@@ -142,6 +144,7 @@ export const UsersView: React.FC = () => {
     { id: 'mitglieder', label: 'Mitglieder', shortLabel: 'Mitglieder', show: true }, 
     { id: 'teams', label: 'Teams & Gruppen', shortLabel: 'Teams', show: true }, 
     { id: 'ehrungen', label: 'Ehrungen & Jubiläen', shortLabel: 'Ehrungen', show: !!perms.viewEhrungen || !!(user?.permissions as any)?.viewEhrungen },
+    { id: 'turnier', label: 'Turnier', shortLabel: 'Turnier', show: canManageMitglieder },
     // CHIRURGISCHER EINGRIFF: 'App-Nutzer' zu 'Vorstand' geändert
     { id: 'appusers', label: 'Vorstand', shortLabel: 'Vorstand', show: canManageAppUsers }, 
     { id: 'spieler', label: 'Spieler', shortLabel: 'Spieler', show: canManageAppUsers },
@@ -278,6 +281,7 @@ export const UsersView: React.FC = () => {
             {activeTab === 'teams' && <TeamsTab openTeamEditor={openTeamEditor} canManageMitglieder={canManageMitglieder} />}
             {activeTab === 'rollen' && <RollenTab isAdmin={canManageAppUsers} expandedGroups={expandedGroups} toggleGroupExpanded={toggleGroupExpanded} openGroupEditor={openGroupEditor} openTaskEditor={openTaskEditor} />}
             {activeTab === 'ehrungen' && <EhrungenTab initialYear={requestedTargetYear} />}
+            {activeTab === 'turnier' && <TournamentView />}
           </div>
         )}
       </div>

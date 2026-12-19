@@ -1,3 +1,4 @@
+// [2026-12-19] [17:28] - MASTER SYNC: Vereinfachtes Schweizer-System-Turniermodul (`src/features/Tournament/` mit `swissEngine.ts`, `useTournamentState.ts` Auto-Save in `localStorage`, `TournamentSetupView.tsx`, `TournamentMatrixView.tsx`, `TournamentView.tsx`) als Tab `Turnier` in `UsersView.tsx` (nur für `manageMitglieder`) dokumentiert.
 // [2026-12-12] [12:59] - MASTER SYNC: Rückmelde-Statistik für Admins (`EventPollStatsPanel.tsx` in `EventPollWidget.tsx` mit Zählern nach Aktiv/Jugend/Passiv, Option-Gruppierung + „Noch gar nicht beteiligt“, Name/Rangliste-Sortierung & Direkt-Kontakt) dokumentiert.
 // [2026-12-12] [10:22] - MASTER SYNC: Direkte Kontakt-Buttons (`📞` & WhatsApp) in `MitgliederTab.tsx` und `RankingViewTable.tsx` sowie Klick-Sprung auf Spielernamen in der Rangliste direkt in die markierte Mitglieder-Zeile (`RankingOverviewModal.tsx` / `toWhatsappUrl` in `textUtils.tsx`) dokumentiert.
 // [2026-12-12] [10:12] - MASTER SYNC: Direkte Synchronisation von `⭐ Stamm`-Änderungen in `TeamsTab.tsx` auf alle offenen, unversiegelten Zukunftsspiele (`match_lineups` unter Schutz vergangener/gesperrter Spiele & `WEG`-Meldungen) dokumentiert.
@@ -426,6 +427,9 @@ Die App ist streng nach dem Grundsatz *Privacy by Design* und den Vorgaben der e
 * **Tasks (`src/features/Tasks/`):** `TasksView.tsx`, `KanbanBoard.tsx`, `TasksListView.tsx`, `TaskCard.tsx`, `TasksToolbar.tsx`, `TaskHistoryModal.tsx`.
 * **TeamPins (`src/features/TeamPins/`):** `TeamPinsView.tsx` (Wettkampf-Tresor & PIN-Freigabe).
 * **Templates (`src/features/Templates/`):** `TemplatesView.tsx` (Vorlagen-Management).
+* **Tournament (`src/features/Tournament/`):** Vereinfachtes Schweizer System (Lokal mit Auto-Save in `localStorage`, integriert als Tab `Turnier` in `UsersView.tsx` für `manageMitglieder`):
+  * `types/tournament.ts`, `utils/swissEngine.ts` (Runde-1-Zufall, Schweizer Paarung ab Runde 2 mit Backtracking + Bottom-Up-Fallback, Mini-K.-o.-Endspiele Platz 1–4, Siege/Niederlagen/Satzverhältnis), `hooks/useTournamentState.ts`.
+  * `components/`: `TournamentSetupView.tsx` (Vorschlag Aktive/Jugend, manuelle Eingabe, Runden-Vorschlag `x+2`), `TournamentMatrixView.tsx` (Rangliste & Kreuztabelle), `TournamentView.tsx`.
 * **Users & Aufstellungsplanung (`src/features/Users/`):** 
   * `UsersView.tsx`, `MyProfileModal.tsx`, `RoleMatrixModal.tsx`.
   * `tabs/`: `AppUserTab.tsx`, `EhrungenTab.tsx`, `MitgliederTab.tsx` (Mitglieder-Tabelle inkl. direkter Anruf-/WhatsApp-Links, kompakter Status-/Akten-Spalten & Rang-Vorsatz), `RollenTab.tsx`, `TeamsTab.tsx` (Team- & Verteiler-Kacheln inkl. direkter `⭐ Stamm`-Synchronisation auf offene Zukunftsspiele), `VorstandTab.tsx`.

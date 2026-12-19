@@ -1,0 +1,519 @@
+// [2026-12-19] [17:46] - FEATURE: 'winningSets' (Standard 3) inkl. 'setWinningSets' im Turnier-State ergänzt.
+// [2026-12-19] [17:27] - FEATURE: 'swapPlayersInRound' ergänzt, um zwei Spieler in der aktuellen Runde manuell zu tauschen (inkl. Rematch-Hinweis).
+// [2026-12-19] [17:17] - FEATURE: Turnier-State-Management mit sofortigem Auto-Save im localStorage, Runden-Undo und Auslosungs-Steuerung.
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Helper } from '../../../core/types/models';
+import type {
+  MemberSourceGroup,
+  TournamentPlayer,
+  TournamentState,
+} from '../types/tournament';
+import {
+  advanceFinalsRound,
+  calculateStandings,
+  drawFirstRound,
+  drawNextSwissRound,
+  initializeFinalsAfterSwiss,
+  suggestRoundsCount,
+} from '../utils/swissEngine';
+
+const STORAGE_KEY = 'papatodo_swiss_tournament_v1';
+
+function createInitialState(): TournamentState {
+  return {
+    id: `t-${Date.now()}`,
+    title: 'Vereinsturnier (Schweizer System)',
+    phase: 'SETUP',
+    plannedRounds: 6,
+    winningSets: 3,
+    players: [],
+    rounds: [],
+    activeFinalsBlocks: [],
+    finalPlacements: {},
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function loadFromStorage(): TournamentState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw) as Partial<TournamentState>;
+    if (!parsed || !Array.isArray(parsed.players) || !Array.isArray(parsed.rounds)) {
+      return createInitialState();
+    }
+    return {
+      id: parsed.id ?? `t-${Date.now()}`,
+      title: parsed.title ?? 'Vereinsturnier (Schweizer System)',
+      phase: parsed.phase ?? 'SETUP',
+      plannedRounds: typeof parsed.plannedRounds === 'number' ? parsed.plannedRounds : 6,
+      winningSets: typeof parsed.winningSets === 'number' ? parsed.winningSets : 3,
+      players: parsed.players,
+      rounds: parsed.rounds,
+      activeFinalsBlocks: parsed.activeFinalsBlocks ?? [],
+      finalPlacements: parsed.finalPlacements ?? {},
+      updatedAt: parsed.updatedAt ?? new Date().toISOString(),
+    };
+  } catch {
+    return createInitialState();
+  }
+}
+
+function saveToStorage(state: TournamentState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Fallback bei vollem Speicher ignorieren
+  }
+}
+
+export function useTournamentState() {
+  const [state, setState] = useState<TournamentState>(() => loadFromStorage());
+  const [lastDrawNotice, setLastDrawNotice] = useState<string | null>(null);
+
+  // Sofortiges Auto-Save bei jeder Änderung
+  useEffect(() => {
+    saveToStorage(state);
+  }, [state]);
+
+  const updateAndSave = useCallback((updater: (prev: TournamentState) => TournamentState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      const stamped: TournamentState = {
+        ...next,
+        updatedAt: new Date().toISOString(),
+      };
+      saveToStorage(stamped);
+      return stamped;
+    });
+  }, []);
+
+  const setTitle = useCallback(
+    (title: string) => {
+      updateAndSave((prev) => ({ ...prev, title }));
+    },
+    [updateAndSave]
+  );
+
+  const setPlannedRounds = useCallback(
+    (rounds: number) => {
+      const clamped = Math.max(1, Math.min(20, rounds));
+      updateAndSave((prev) => ({ ...prev, plannedRounds: clamped }));
+    },
+    [updateAndSave]
+  );
+
+  const setWinningSets = useCallback(
+    (sets: number) => {
+      const clamped = Math.max(1, Math.min(5, sets));
+      updateAndSave((prev) => ({ ...prev, winningSets: clamped }));
+    },
+    [updateAndSave]
+  );
+
+  /** Übernimmt vorgeschlagene Vereinsmitglieder (Aktive / Jugend), ohne Duplikate anzulegen */
+  const applyMemberSuggestions = useCallback(
+    (helpers: Helper[], selectedGroups: MemberSourceGroup[]) => {
+      updateAndSave((prev) => {
+        if (prev.phase !== 'SETUP') return prev;
+        const groupSet = new Set<string>(selectedGroups);
+        const manualPlayers = prev.players.filter((p) => !p.helperId);
+        const suggestedPlayers: TournamentPlayer[] = helpers
+          .filter((h) => h.memberStatus && groupSet.has(h.memberStatus))
+          .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+          .map((h) => ({
+            id: `h-${h.id}`,
+            name: h.name,
+            helperId: h.id,
+            memberStatus: h.memberStatus,
+            droppedOut: false,
+          }));
+
+        const combined = [...suggestedPlayers, ...manualPlayers];
+        return {
+          ...prev,
+          players: combined,
+          plannedRounds: suggestRoundsCount(combined.length),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const addManualPlayer = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      updateAndSave((prev) => {
+        if (prev.phase !== 'SETUP') return prev;
+        const newPlayer: TournamentPlayer = {
+          id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: trimmed,
+          droppedOut: false,
+        };
+        const players = [...prev.players, newPlayer];
+        return {
+          ...prev,
+          players,
+          plannedRounds: suggestRoundsCount(players.length),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const removePlayerInSetup = useCallback(
+    (playerId: string) => {
+      updateAndSave((prev) => {
+        if (prev.phase !== 'SETUP') return prev;
+        const players = prev.players.filter((p) => p.id !== playerId);
+        return {
+          ...prev,
+          players,
+          plannedRounds: suggestRoundsCount(players.length),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const startFirstRound = useCallback(() => {
+    setLastDrawNotice(null);
+    updateAndSave((prev) => {
+      if (prev.phase !== 'SETUP' || prev.players.length < 2) return prev;
+      const r1 = drawFirstRound(prev.players);
+      return {
+        ...prev,
+        phase: 'SWISS',
+        rounds: [r1],
+        activeFinalsBlocks: [],
+        finalPlacements: {},
+      };
+    });
+  }, [updateAndSave]);
+
+  const setMatchResult = useCallback(
+    (
+      roundNumber: number,
+      matchId: string,
+      winnerId: string | null,
+      setsPlayer1?: number,
+      setsPlayer2?: number
+    ) => {
+      updateAndSave((prev) => ({
+        ...prev,
+        rounds: prev.rounds.map((r) => {
+          if (r.roundNumber !== roundNumber) return r;
+          return {
+            ...r,
+            matches: r.matches.map((m) => {
+              if (m.id !== matchId || m.isBye) return m;
+              return {
+                ...m,
+                winnerId,
+                setsPlayer1,
+                setsPlayer2,
+              };
+            }),
+          };
+        }),
+      }));
+    },
+    [updateAndSave]
+  );
+
+  /** Setzt einen Spieler auf Ausgestiegen / Aktiv und wertet offene Spiele der aktuellen Runde kampflos */
+  const togglePlayerDropOut = useCallback(
+    (playerId: string) => {
+      updateAndSave((prev) => {
+        const target = prev.players.find((p) => p.id === playerId);
+        if (!target) return prev;
+        const nextDropped = !target.droppedOut;
+
+        const updatedPlayers = prev.players.map((p) =>
+          p.id === playerId ? { ...p, droppedOut: nextDropped } : p
+        );
+
+        // Falls der Spieler aussteigt: in der aktuell letzten Runde offene Matches gegen ihn kampflos für den Gegner werten
+        const updatedRounds = prev.rounds.map((r, idx) => {
+          if (!nextDropped || idx !== prev.rounds.length - 1) return r;
+          return {
+            ...r,
+            matches: r.matches.map((m) => {
+              if (m.isBye || m.winnerId !== null) return m;
+              if (m.player1Id === playerId && m.player2Id) {
+                return { ...m, winnerId: m.player2Id, isWalkover: true };
+              }
+              if (m.player2Id === playerId) {
+                return { ...m, winnerId: m.player1Id, isWalkover: true };
+              }
+              return m;
+            }),
+          };
+        });
+
+        return {
+          ...prev,
+          players: updatedPlayers,
+          rounds: updatedRounds,
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  /** Löst die nächste Runde aus (Schweizer Runde, Übergang in Endspiele oder Turnierende) */
+  const proceedToNextRound = useCallback(() => {
+    setLastDrawNotice(null);
+    updateAndSave((prev) => {
+      const currentRound = prev.rounds[prev.rounds.length - 1];
+      if (!currentRound) return prev;
+
+      const hasUnfinished = currentRound.matches.some((m) => !m.isBye && !m.winnerId);
+      if (hasUnfinished) return prev;
+
+      const nextRoundNumber = currentRound.roundNumber + 1;
+
+      if (prev.phase === 'SWISS') {
+        const swissRoundsCount = prev.rounds.filter((r) => r.type === 'SWISS').length;
+
+        if (swissRoundsCount < prev.plannedRounds) {
+          const { round, usedBottomUpFallback, usedRematchFallback } = drawNextSwissRound(
+            prev.players,
+            prev.rounds,
+            nextRoundNumber
+          );
+          if (usedRematchFallback) {
+            setLastDrawNotice(
+              'Hinweis: Alle rematchfreien Paarungen waren erschöpft – eine Wiederholung war unvermeidbar.'
+            );
+          } else if (usedBottomUpFallback) {
+            setLastDrawNotice(
+              'Hinweis: Paarungen wurden per Bottom-Up-Auslosung (vom schlechtesten Spieler nach oben) optimiert, um Rematches zu vermeiden.'
+            );
+          }
+          return {
+            ...prev,
+            rounds: [...prev.rounds, round],
+          };
+        }
+
+        // Reguläre Schweizer Runden beendet -> Endspiele / Mini-K.o. prüfen
+        const finalsInit = initializeFinalsAfterSwiss(
+          prev.players,
+          prev.rounds,
+          nextRoundNumber
+        );
+
+        if (finalsInit.isFinished || !finalsInit.firstFinalsRound) {
+          return {
+            ...prev,
+            phase: 'FINISHED',
+            activeFinalsBlocks: [],
+            finalPlacements: finalsInit.finalPlacements,
+          };
+        }
+
+        return {
+          ...prev,
+          phase: 'FINALS',
+          activeFinalsBlocks: finalsInit.blocks,
+          finalPlacements: finalsInit.finalPlacements,
+          rounds: [...prev.rounds, finalsInit.firstFinalsRound],
+        };
+      }
+
+      if (prev.phase === 'FINALS') {
+        const finalsStep = advanceFinalsRound(
+          prev.activeFinalsBlocks,
+          prev.finalPlacements,
+          currentRound,
+          nextRoundNumber
+        );
+
+        if (finalsStep.isFinished || !finalsStep.nextRound) {
+          return {
+            ...prev,
+            phase: 'FINISHED',
+            activeFinalsBlocks: [],
+            finalPlacements: finalsStep.finalPlacements,
+          };
+        }
+
+        return {
+          ...prev,
+          activeFinalsBlocks: finalsStep.nextBlocks,
+          finalPlacements: finalsStep.finalPlacements,
+          rounds: [...prev.rounds, finalsStep.nextRound],
+        };
+      }
+
+      return prev;
+    });
+  }, [updateAndSave]);
+
+  /** Geht eine Runde zurück (verwirft die letzte Runde, damit Vorrunde korrigiert & neu ausgelost werden kann) */
+  const stepBackOneRound = useCallback(() => {
+    setLastDrawNotice(null);
+    updateAndSave((prev) => {
+      if (prev.phase === 'SETUP') return prev;
+
+      if (prev.phase === 'FINISHED') {
+        // Zurück in die letzte gespielte Runde (ENTWEDER FINALS oder SWISS)
+        const lastRound = prev.rounds[prev.rounds.length - 1];
+        if (!lastRound) return { ...prev, phase: 'SETUP' };
+        return {
+          ...prev,
+          phase: lastRound.type === 'FINALS' ? 'FINALS' : 'SWISS',
+          finalPlacements: lastRound.type === 'SWISS' ? {} : prev.finalPlacements,
+        };
+      }
+
+      if (prev.rounds.length <= 1) {
+        // Zurück ins Setup
+        return {
+          ...prev,
+          phase: 'SETUP',
+          rounds: [],
+          activeFinalsBlocks: [],
+          finalPlacements: {},
+        };
+      }
+
+      const trimmedRounds = prev.rounds.slice(0, -1);
+      const newLast = trimmedRounds[trimmedRounds.length - 1];
+      return {
+        ...prev,
+        phase: newLast.type === 'FINALS' ? 'FINALS' : 'SWISS',
+        rounds: trimmedRounds,
+        finalPlacements: newLast.type === 'SWISS' ? {} : prev.finalPlacements,
+        activeFinalsBlocks: newLast.type === 'SWISS' ? [] : prev.activeFinalsBlocks,
+      };
+    });
+  }, [updateAndSave]);
+
+  /** Tauscht zwei Spieler innerhalb einer Runde (z. B. zur manuellen Anpassung von Begegnungen) */
+  const swapPlayersInRound = useCallback(
+    (
+      roundNumber: number,
+      matchAId: string,
+      sideA: 'p1' | 'p2',
+      matchBId: string,
+      sideB: 'p1' | 'p2'
+    ) => {
+      if (matchAId === matchBId && sideA === sideB) return;
+      setLastDrawNotice(null);
+
+      updateAndSave((prev) => {
+        const targetRound = prev.rounds.find((r) => r.roundNumber === roundNumber);
+        if (!targetRound) return prev;
+
+        const matchA = targetRound.matches.find((m) => m.id === matchAId);
+        const matchB = targetRound.matches.find((m) => m.id === matchBId);
+        if (!matchA || !matchB) return prev;
+
+        const idA = sideA === 'p1' ? matchA.player1Id : matchA.player2Id;
+        const idB = sideB === 'p1' ? matchB.player1Id : matchB.player2Id;
+        if (!idA || !idB) return prev;
+
+        const updatedMatches = targetRound.matches.map((m) => {
+          let nextP1 = m.player1Id;
+          let nextP2 = m.player2Id;
+          let touched = false;
+
+          if (m.id === matchAId) {
+            if (sideA === 'p1') nextP1 = idB;
+            else nextP2 = idB;
+            touched = true;
+          }
+          if (m.id === matchBId) {
+            if (sideB === 'p1') nextP1 = idA;
+            else nextP2 = idA;
+            touched = true;
+          }
+
+          if (!touched) return m;
+
+          return {
+            ...m,
+            player1Id: nextP1,
+            player2Id: nextP2,
+            winnerId: m.isBye ? nextP1 : null,
+            setsPlayer1: undefined,
+            setsPlayer2: undefined,
+            isWalkover: undefined,
+          };
+        });
+
+        // Prüfen, ob durch den manuellen Tausch in einer Schweizer Runde ein Rematch entstanden ist
+        if (targetRound.type === 'SWISS') {
+          const prevPairs = new Set<string>();
+          for (const r of prev.rounds) {
+            if (r.type !== 'SWISS' || r.roundNumber === roundNumber) continue;
+            for (const m of r.matches) {
+              if (m.isBye || !m.player2Id) continue;
+              const key = [m.player1Id, m.player2Id].sort().join('__');
+              prevPairs.add(key);
+            }
+          }
+          const hasRematch = updatedMatches.some((m) => {
+            if (m.isBye || !m.player2Id) return false;
+            const key = [m.player1Id, m.player2Id].sort().join('__');
+            return prevPairs.has(key);
+          });
+          if (hasRematch) {
+            setLastDrawNotice(
+              'Hinweis: Durch die manuelle Änderung tritt eine Paarung auf, die es in diesem Turnier bereits gab.'
+            );
+          }
+        }
+
+        return {
+          ...prev,
+          rounds: prev.rounds.map((r) =>
+            r.roundNumber === roundNumber ? { ...r, matches: updatedMatches } : r
+          ),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const resetTournament = useCallback(() => {
+    setLastDrawNotice(null);
+    const fresh = createInitialState();
+    saveToStorage(fresh);
+    setState(fresh);
+  }, []);
+
+  const standings = useMemo(
+    () => calculateStandings(state.players, state.rounds, state.finalPlacements),
+    [state.players, state.rounds, state.finalPlacements]
+  );
+
+  const currentRound = state.rounds[state.rounds.length - 1] ?? null;
+  const isCurrentRoundComplete =
+    currentRound !== null && currentRound.matches.every((m) => m.isBye || m.winnerId !== null);
+
+  return {
+    state,
+    standings,
+    currentRound,
+    isCurrentRoundComplete,
+    lastDrawNotice,
+    setTitle,
+    setPlannedRounds,
+    setWinningSets,
+    applyMemberSuggestions,
+    addManualPlayer,
+    removePlayerInSetup,
+    startFirstRound,
+    setMatchResult,
+    togglePlayerDropOut,
+    proceedToNextRound,
+    stepBackOneRound,
+    swapPlayersInRound,
+    resetTournament,
+  };
+}
