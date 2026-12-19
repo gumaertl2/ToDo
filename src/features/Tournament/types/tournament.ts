@@ -1,3 +1,4 @@
+// [2026-12-19] [18:06] - FEATURE: Optionale Setzung für Runde 1 ('isSeeded' auf TournamentPlayer, 'useSeeding' auf TournamentState) ergänzt.
 // [2026-12-19] [17:46] - FEATURE: Optionales Feld 'winningSets' (Standard 3) für automatische Satzeingabe ergänzt.
 // [2026-12-19] [17:15] - FEATURE: Typdefinitionen für das vereinfachte Schweizer System Turnier-Modul in PapaToDo.
 
@@ -13,6 +14,8 @@ export interface TournamentPlayer {
   memberStatus?: 'AKTIV' | 'PASSIV' | 'JUGEND';
   /** true = Spieler ist während des Turniers ausgestiegen / hat abgebrochen */
   droppedOut: boolean;
+  /** true = Spieler gehört zur gesetzten Hälfte für Runde 1 */
+  isSeeded?: boolean;
 }
 
 export interface TournamentMatch {
@@ -58,6 +61,8 @@ export interface TournamentState {
   plannedRounds: number;
   /** Anzahl der Gewinnsätze (Standard: 3 für Best-of-5) */
   winningSets?: number;
+  /** true = Hälfte setzen + andere Hälfte zulosen in Runde 1 */
+  useSeeding?: boolean;
   players: TournamentPlayer[];
   rounds: TournamentRound[];
   /** Aktive Final-Blöcke (z. B. Block für Platz 1/2 und/oder Block für Platz 3/4) */

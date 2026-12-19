@@ -1,9 +1,10 @@
+// [2026-12-19] [18:10] - FEATURE: Optionaler Setz-Umschalter ('Reiner Zufall' vs. 'Hälfte setzen') inkl. manuellem ★-Toggle pro Spieler in der Teilnehmerliste.
 // [2026-12-19] [17:47] - FEATURE: Eingabe für 'Gewinnsätze' (Standard 3) im Turnier-Setup ergänzt.
 // [2026-12-19] [17:27] - UX-IMPROVEMENT: Teilnehmerliste kompakter (py-1, 2-spaltig ab Tablet/Desktop) für bessere Übersicht bei 16+ Spielern.
 // [2026-12-19] [17:20] - FEATURE: Turnier-Setup-Ansicht mit automatischem Mitglieder-Vorschlag (Aktive/Jugend), Entfernen-Funktion, manueller Eingabe und Rundenanzahl-Vorschlag (x+2).
 
 import React, { useMemo, useState } from 'react';
-import { Play, Plus, Shuffle, Trash2, UserCheck, Users } from 'lucide-react';
+import { Play, Plus, Shuffle, Star, Trash2, UserCheck, Users } from 'lucide-react';
 import type { Helper } from '../../../core/types/models';
 import type { MemberSourceGroup, TournamentPlayer } from '../types/tournament';
 import { suggestRoundsCount } from '../utils/swissEngine';
@@ -12,11 +13,14 @@ interface TournamentSetupViewProps {
   title: string;
   plannedRounds: number;
   winningSets: number;
+  useSeeding: boolean;
   players: TournamentPlayer[];
   helpers: Helper[];
   onTitleChange: (title: string) => void;
   onPlannedRoundsChange: (rounds: number) => void;
   onWinningSetsChange: (sets: number) => void;
+  onUseSeedingChange: (enabled: boolean) => void;
+  onTogglePlayerSeed: (playerId: string) => void;
   onApplySuggestions: (helpers: Helper[], selectedGroups: MemberSourceGroup[]) => void;
   onAddManualPlayer: (name: string) => void;
   onRemovePlayer: (playerId: string) => void;
@@ -27,11 +31,14 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
   title,
   plannedRounds,
   winningSets,
+  useSeeding,
   players,
   helpers,
   onTitleChange,
   onPlannedRoundsChange,
   onWinningSetsChange,
+  onUseSeedingChange,
+  onTogglePlayerSeed,
   onApplySuggestions,
   onAddManualPlayer,
   onRemovePlayer,
@@ -53,6 +60,12 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
     () => suggestRoundsCount(players.length),
     [players.length]
   );
+
+  const seededCount = useMemo(
+    () => players.filter((p) => p.isSeeded).length,
+    [players]
+  );
+  const targetSeedCount = Math.ceil(players.length / 2);
 
   const toggleGroup = (group: MemberSourceGroup) => {
     const next = selectedGroups.includes(group)
@@ -200,15 +213,51 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
 
       {/* Teilnehmerliste */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-          <span className="text-xs sm:text-sm font-bold text-gray-800">
-            Teilnehmerliste ({players.length} Spieler)
-          </span>
-          {players.length % 2 === 1 && players.length > 0 && (
-            <span className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-              Ungerade Anzahl → 1 Freilos pro Runde
+        <div className="px-4 py-2 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs sm:text-sm font-bold text-gray-800">
+              Teilnehmerliste ({players.length} Spieler)
             </span>
-          )}
+            {players.length % 2 === 1 && players.length > 0 && (
+              <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                Ungerade → 1 Freilos pro Runde
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {useSeeding && players.length > 0 && (
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                  seededCount === targetSeedCount
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {seededCount} / {targetSeedCount} gesetzt
+              </span>
+            )}
+            <div className="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => onUseSeedingChange(false)}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  !useSeeding ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Reiner Zufall
+              </button>
+              <button
+                type="button"
+                onClick={() => onUseSeedingChange(true)}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  useSeeding ? 'bg-amber-500 text-white' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Hälfte setzen
+              </button>
+            </div>
+          </div>
         </div>
 
         {players.length === 0 ? (
@@ -220,9 +269,25 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
             {players.map((p, idx) => (
               <div
                 key={p.id}
-                className="px-2.5 py-1 rounded-lg flex items-center justify-between gap-2 hover:bg-gray-50"
+                className={`px-2.5 py-1 rounded-lg flex items-center justify-between gap-2 transition-colors ${
+                  useSeeding && p.isSeeded ? 'bg-amber-50/70' : 'hover:bg-gray-50'
+                }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
+                  {useSeeding && (
+                    <button
+                      type="button"
+                      onClick={() => onTogglePlayerSeed(p.id)}
+                      title={p.isSeeded ? 'Gesetzt (klicken zum Abwählen)' : 'Ungesetzt (klicken zum Setzen)'}
+                      className={`p-0.5 rounded transition-colors shrink-0 ${
+                        p.isSeeded
+                          ? 'text-amber-500 hover:text-amber-600'
+                          : 'text-gray-300 hover:text-amber-400'
+                      }`}
+                    >
+                      <Star className={`w-4 h-4 ${p.isSeeded ? 'fill-amber-400' : ''}`} />
+                    </button>
+                  )}
                   <span className="text-[11px] font-mono text-gray-400 w-5 text-right shrink-0">
                     {idx + 1}.
                   </span>
@@ -258,7 +323,11 @@ export const TournamentSetupView: React.FC<TournamentSetupViewProps> = ({
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-bold rounded-xl shadow-sm transition-colors"
         >
           <Play className="w-4 h-4" />
-          <span>1. Runde per Zufall auslosen ({players.length} Spieler)</span>
+          <span>
+            {useSeeding
+              ? `1. Runde mit Setzung auslosen (${players.length} Spieler)`
+              : `1. Runde per Zufall auslosen (${players.length} Spieler)`}
+          </span>
         </button>
       </div>
     </div>

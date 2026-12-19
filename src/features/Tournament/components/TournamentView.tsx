@@ -39,6 +39,8 @@ export const TournamentView: React.FC = () => {
     setTitle,
     setPlannedRounds,
     setWinningSets,
+    setUseSeeding,
+    togglePlayerSeed,
     applyMemberSuggestions,
     addManualPlayer,
     removePlayerInSetup,
@@ -216,11 +218,14 @@ export const TournamentView: React.FC = () => {
           title={state.title}
           plannedRounds={state.plannedRounds}
           winningSets={winningSets}
+          useSeeding={Boolean(state.useSeeding)}
           players={state.players}
           helpers={helpers}
           onTitleChange={setTitle}
           onPlannedRoundsChange={setPlannedRounds}
           onWinningSetsChange={setWinningSets}
+          onUseSeedingChange={(enabled) => setUseSeeding(enabled, helpers)}
+          onTogglePlayerSeed={togglePlayerSeed}
           onApplySuggestions={applyMemberSuggestions}
           onAddManualPlayer={addManualPlayer}
           onRemovePlayer={removePlayerInSetup}

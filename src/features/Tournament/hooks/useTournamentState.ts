@@ -1,9 +1,16 @@
+// [2026-12-19] [18:08] - FEATURE: Setzung für Runde 1 ('setUseSeeding' mit optionalem Ranglisten-Vorschlag aus PapaToDo + 'togglePlayerSeed').
 // [2026-12-19] [17:46] - FEATURE: 'winningSets' (Standard 3) inkl. 'setWinningSets' im Turnier-State ergänzt.
 // [2026-12-19] [17:27] - FEATURE: 'swapPlayersInRound' ergänzt, um zwei Spieler in der aktuellen Runde manuell zu tauschen (inkl. Rematch-Hinweis).
 // [2026-12-19] [17:17] - FEATURE: Turnier-State-Management mit sofortigem Auto-Save im localStorage, Runden-Undo und Auslosungs-Steuerung.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Helper } from '../../../core/types/models';
+import {
+  compareHelpersByRank,
+  getClubActivePeriods,
+  getHelperRank,
+  parseRankParts,
+} from '../../Users/utils/rankingUtils';
 import type {
   MemberSourceGroup,
   TournamentPlayer,
@@ -27,6 +34,7 @@ function createInitialState(): TournamentState {
     phase: 'SETUP',
     plannedRounds: 6,
     winningSets: 3,
+    useSeeding: false,
     players: [],
     rounds: [],
     activeFinalsBlocks: [],
@@ -49,6 +57,7 @@ function loadFromStorage(): TournamentState {
       phase: parsed.phase ?? 'SETUP',
       plannedRounds: typeof parsed.plannedRounds === 'number' ? parsed.plannedRounds : 6,
       winningSets: typeof parsed.winningSets === 'number' ? parsed.winningSets : 3,
+      useSeeding: Boolean(parsed.useSeeding),
       players: parsed.players,
       rounds: parsed.rounds,
       activeFinalsBlocks: parsed.activeFinalsBlocks ?? [],
@@ -178,11 +187,82 @@ export function useTournamentState() {
     [updateAndSave]
   );
 
+  const setUseSeeding = useCallback(
+    (enabled: boolean, helpers: Helper[]) => {
+      updateAndSave((prev) => {
+        if (prev.phase !== 'SETUP') return prev;
+        if (!enabled) {
+          return { ...prev, useSeeding: false };
+        }
+
+        // Wenn noch kein Spieler manuell gesetzt wurde, prüfen ob eine Vereins-Rangliste existiert
+        const hasAnySeed = prev.players.some((p) => p.isSeeded);
+        if (hasAnySeed || prev.players.length === 0) {
+          return { ...prev, useSeeding: true };
+        }
+
+        const activePeriods = getClubActivePeriods(helpers);
+        const helperById = new Map<string, Helper>();
+        for (const h of helpers) {
+          helperById.set(h.id, h);
+        }
+
+        const rankedPlayers = prev.players.filter((p) => {
+          const h = p.helperId ? helperById.get(p.helperId) : undefined;
+          if (!h) return false;
+          const rAdult = parseRankParts(getHelperRank(h, 'ADULT', activePeriods.adultPeriod));
+          const rYouth = parseRankParts(getHelperRank(h, 'YOUTH', activePeriods.youthPeriod));
+          return Boolean(rAdult || rYouth);
+        });
+
+        // Falls keine Rangliste vorhanden ist -> alles manuell lassen
+        if (rankedPlayers.length === 0) {
+          return { ...prev, useSeeding: true };
+        }
+
+        const targetSeedCount = Math.ceil(prev.players.length / 2);
+        const sortedHelpers = rankedPlayers
+          .map((p) => ({
+            playerId: p.id,
+            helper: helperById.get(p.helperId!)!,
+          }))
+          .sort((a, b) => compareHelpersByRank(a.helper, b.helper, 'COMBINED', activePeriods));
+
+        const topIds = new Set(sortedHelpers.slice(0, targetSeedCount).map((x) => x.playerId));
+
+        return {
+          ...prev,
+          useSeeding: true,
+          players: prev.players.map((p) => ({
+            ...p,
+            isSeeded: topIds.has(p.id),
+          })),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
+  const togglePlayerSeed = useCallback(
+    (playerId: string) => {
+      updateAndSave((prev) => {
+        if (prev.phase !== 'SETUP') return prev;
+        return {
+          ...prev,
+          players: prev.players.map((p) =>
+            p.id === playerId ? { ...p, isSeeded: !p.isSeeded } : p
+          ),
+        };
+      });
+    },
+    [updateAndSave]
+  );
+
   const startFirstRound = useCallback(() => {
     setLastDrawNotice(null);
     updateAndSave((prev) => {
       if (prev.phase !== 'SETUP' || prev.players.length < 2) return prev;
-      const r1 = drawFirstRound(prev.players);
+      const r1 = drawFirstRound(prev.players, Boolean(prev.useSeeding));
       return {
         ...prev,
         phase: 'SWISS',
@@ -505,6 +585,8 @@ export function useTournamentState() {
     setTitle,
     setPlannedRounds,
     setWinningSets,
+    setUseSeeding,
+    togglePlayerSeed,
     applyMemberSuggestions,
     addManualPlayer,
     removePlayerInSetup,

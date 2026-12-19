@@ -1,3 +1,4 @@
+// [2026-12-19] [18:06] - FEATURE: Runde 1 unterstützt optional Setzung ('useSeeding': gesetzte Hälfte gegen ungesetzte Hälfte zufällig gelost).
 // [2026-12-19] [17:15] - FEATURE: Schweizer System Auslosungs-Engine (Runde 1 Zufall, Runde 2+ Top-Down + Backtracking + Bottom-Up-Fallback, Mini-K.o. Endspiele, Standings inkl. Siege/Niederlagen/Satzverhältnis).
 
 import type {
@@ -151,11 +152,65 @@ function buildByeCountMap(swissRounds: TournamentRound[]): Map<string, number> {
   return map;
 }
 
-/** Runde 1: Reine Zufallsauslosung ohne Setzung */
-export function drawFirstRound(players: TournamentPlayer[]): TournamentRound {
-  const active = shuffleArray(players.filter((p) => !p.droppedOut));
+/** Runde 1: Reine Zufallsauslosung oder optional Hälfte setzen + andere Hälfte zulosen */
+export function drawFirstRound(
+  players: TournamentPlayer[],
+  useSeeding: boolean = false
+): TournamentRound {
+  const activePlayers = players.filter((p) => !p.droppedOut);
   const matches: TournamentMatch[] = [];
   let idx = 0;
+
+  if (useSeeding) {
+    const seeded = shuffleArray(activePlayers.filter((p) => p.isSeeded));
+    const unseeded = shuffleArray(activePlayers.filter((p) => !p.isSeeded));
+
+    // Gesetzte gegen Ungesetzte paaren
+    while (seeded.length > 0 && unseeded.length > 0) {
+      const p1 = seeded.shift()!;
+      const p2 = unseeded.shift()!;
+      matches.push({
+        id: makeMatchId(1, idx++),
+        player1Id: p1.id,
+        player2Id: p2.id,
+        winnerId: null,
+        isBye: false,
+      });
+    }
+
+    // Restliche Spieler (falls eine Seite größer war) untereinander paaren
+    const leftover = shuffleArray([...seeded, ...unseeded]);
+    while (leftover.length >= 2) {
+      const p1 = leftover.shift()!;
+      const p2 = leftover.shift()!;
+      matches.push({
+        id: makeMatchId(1, idx++),
+        player1Id: p1.id,
+        player2Id: p2.id,
+        winnerId: null,
+        isBye: false,
+      });
+    }
+
+    if (leftover.length === 1) {
+      const byePlayer = leftover[0];
+      matches.push({
+        id: makeMatchId(1, idx++),
+        player1Id: byePlayer.id,
+        player2Id: null,
+        winnerId: byePlayer.id,
+        isBye: true,
+      });
+    }
+
+    return {
+      roundNumber: 1,
+      type: 'SWISS',
+      matches,
+    };
+  }
+
+  const active = shuffleArray(activePlayers);
 
   while (active.length >= 2) {
     const p1 = active.shift()!;
