@@ -1,3 +1,4 @@
+// [2026-12-21] [11:20] - BUGFIX: Echte Zufallsauswahl in 'selectByeCandidateOrder' innerhalb gleicher Sieganzahl ergänzt (statt alphabetischer Reihenfolge).
 // [2026-12-19] [18:06] - FEATURE: Runde 1 unterstützt optional Setzung ('useSeeding': gesetzte Hälfte gegen ungesetzte Hälfte zufällig gelost).
 // [2026-12-19] [17:15] - FEATURE: Schweizer System Auslosungs-Engine (Runde 1 Zufall, Runde 2+ Top-Down + Backtracking + Bottom-Up-Fallback, Mini-K.o. Endspiele, Standings inkl. Siege/Niederlagen/Satzverhältnis).
 
@@ -290,14 +291,14 @@ function selectByeCandidateOrder(
   byeCounts: Map<string, number>
 ): string[] {
   const minByes = Math.min(...activeStandings.map((s) => byeCounts.get(s.player.id) ?? 0));
-  // Spieler mit minimaler Freilosanzahl zuerst, dabei von den wenigsten Siegen aufwärts (damit Spitzenreiter spielen)
-  const eligible = activeStandings
-    .filter((s) => (byeCounts.get(s.player.id) ?? 0) === minByes)
-    .sort((a, b) => a.wins - b.wins);
+  // Innerhalb gleicher Sieganzahl per Zufall mischen, danach von den wenigsten Siegen aufwärts sortieren
+  const eligible = shuffleArray(
+    activeStandings.filter((s) => (byeCounts.get(s.player.id) ?? 0) === minByes)
+  ).sort((a, b) => a.wins - b.wins);
 
-  const others = activeStandings
-    .filter((s) => (byeCounts.get(s.player.id) ?? 0) > minByes)
-    .sort((a, b) => a.wins - b.wins);
+  const others = shuffleArray(
+    activeStandings.filter((s) => (byeCounts.get(s.player.id) ?? 0) > minByes)
+  ).sort((a, b) => a.wins - b.wins);
 
   return [...eligible, ...others].map((s) => s.player.id);
 }
