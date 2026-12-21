@@ -1,3 +1,4 @@
+// [2026-12-21] - UX-FIX: 'jumpToNextRow' in HelperSearchSelect löst nun sowohl bei Klick als auch bei Enter aus und fokussiert das nächste Suchfeld direkt ohne Zusatzklick.
 // [2026-07-27] - UX-FEATURE: 'X'-Button (Löschen) zum HelperSearchSelect hinzugefügt, damit man versehentlich zugewiesene Schichten wieder leeren kann (was automatisch wieder zum "N.N." Platzhalter führt).
 // [2026-07-27] - UX-FEATURE: Platzhalter "N.N." für leere Schichten eingebaut, um "Dienst übernehmen" (Self-Service) im Kalender zu ermöglichen.
 // [2026-07-27] - UX-FEATURE: 'Enter-to-Jump' Workflow im HelperSearchSelect integriert (Frictionless Design). Bei eindeutigem Suchtreffer wählt Enter den Helfer und öffnet automatisch das Dropdown der nächsten Zeile.
@@ -51,26 +52,36 @@ const HelperSearchSelect: React.FC<{
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const jumpToNextRow = () => {
+    setTimeout(() => {
+      const allToggles = Array.from(document.querySelectorAll('.helper-search-toggle')) as HTMLElement[];
+      if (!containerRef.current) return;
+      const myToggle = containerRef.current.querySelector('.helper-search-toggle') as HTMLElement | null;
+      const myIndex = myToggle ? allToggles.indexOf(myToggle) : -1;
+      if (myIndex !== -1 && myIndex + 1 < allToggles.length) {
+        const nextToggle = allToggles[myIndex + 1];
+        nextToggle.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        nextToggle.click();
+        requestAnimationFrame(() => {
+          const nextInput = nextToggle.parentElement?.querySelector('input[type="text"]') as HTMLInputElement | null;
+          nextInput?.focus();
+        });
+      }
+    }, 30);
+  };
+
+  const selectHelperAndAdvance = (helperId: string) => {
+    onSelect(helperId);
+    setIsOpen(false);
+    setSearchTerm('');
+    jumpToNextRow();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (filtered.length === 1) {
-        onSelect(filtered[0].id);
-        setIsOpen(false);
-        setSearchTerm('');
-        
-        setTimeout(() => {
-          const allToggles = Array.from(document.querySelectorAll('.helper-search-toggle')) as HTMLElement[];
-          if (containerRef.current) {
-            const myToggle = containerRef.current.querySelector('.helper-search-toggle');
-            const myIndex = allToggles.indexOf(myToggle as HTMLElement);
-            if (myIndex !== -1 && myIndex + 1 < allToggles.length) {
-              const nextToggle = allToggles[myIndex + 1];
-              nextToggle.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              nextToggle.click();
-            }
-          }
-        }, 50);
+        selectHelperAndAdvance(filtered[0].id);
       }
     }
   };
@@ -116,7 +127,7 @@ const HelperSearchSelect: React.FC<{
           </div>
           <div className="max-h-48 overflow-y-auto">
             {filtered.length > 0 ? filtered.map(h => (
-              <div key={h.id} className="px-4 py-2 text-sm hover:bg-orange-50 cursor-pointer flex justify-between items-center" onClick={() => { onSelect(h.id); setIsOpen(false); setSearchTerm(''); }}>
+              <div key={h.id} className="px-4 py-2 text-sm hover:bg-orange-50 cursor-pointer flex justify-between items-center" onClick={() => selectHelperAndAdvance(h.id)}>
                 <span className="font-bold text-orange-700">{h.alias || h.name}</span>
                 {h.alias && <span className="text-[10px] text-gray-400 ml-2 italic">{h.name}</span>}
               </div>
