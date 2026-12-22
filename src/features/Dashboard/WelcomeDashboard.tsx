@@ -31,7 +31,13 @@ import { DashboardChronologicalView } from './components/DashboardChronologicalV
 import type { TimelineQuickFilter } from './components/DashboardChronologicalView';
 import { DashboardCelebrationsWidget } from './components/DashboardCelebrationsWidget';
 import { DashboardBulletinWidget } from './components/DashboardBulletinWidget';
-import { subscribeBulletinItems } from './utils/bulletinService';
+import {
+  dismissBulletinId,
+  getDismissedBulletinIds,
+  isBulletinEligibleForUser,
+  subscribeBulletinItems,
+  undismissBulletinId,
+} from './utils/bulletinService';
 import type { BulletinItem } from './utils/bulletinService';
 
 export const WelcomeDashboard: React.FC = () => {
@@ -39,7 +45,9 @@ export const WelcomeDashboard: React.FC = () => {
   const { user, helpers, roleProfiles, calendarEvents, saveAgendaItem, fetchTasks, events } = useClubStore();
 
   const [bulletinItems, setBulletinItems] = useState<BulletinItem[]>([]);
+  const [dismissedBulletinIds, setDismissedBulletinIds] = useState<string[]>(() => getDismissedBulletinIds());
   const [isBulletinEditorOpen, setIsBulletinEditorOpen] = useState(false);
+  const [isBulletinArchiveOpen, setIsBulletinArchiveOpen] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeBulletinItems(setBulletinItems);
@@ -56,6 +64,9 @@ export const WelcomeDashboard: React.FC = () => {
   const userHelperStatus = helpers.find(
     (h) => h.email && user?.email && h.email.toLowerCase() === user.email.toLowerCase()
   )?.memberStatus;
+  const dismissedActiveBulletinCount = bulletinItems.filter(
+    (item) => dismissedBulletinIds.includes(item.id) && isBulletinEligibleForUser(item, userHelperStatus)
+  ).length;
 
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Task | null>(null);
@@ -305,18 +316,32 @@ export const WelcomeDashboard: React.FC = () => {
         <div className="mb-6 sm:mb-8">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
-            {canManageBulletin && (
-              <button
-                type="button"
-                onClick={() => setIsBulletinEditorOpen(true)}
-                title="Schwarzes Brett verwalten"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors shadow-2xs shrink-0"
-              >
-                <Pin className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Schwarzes Brett</span>
-                <span className="sm:hidden">Brett</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {dismissedActiveBulletinCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsBulletinArchiveOpen(true)}
+                  title="Ausgeblendete aktuelle Mitteilungen anzeigen"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold transition-colors shadow-2xs"
+                >
+                  <Pin className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Gelesen ({dismissedActiveBulletinCount})</span>
+                  <span className="sm:hidden">({dismissedActiveBulletinCount})</span>
+                </button>
+              )}
+              {canManageBulletin && (
+                <button
+                  type="button"
+                  onClick={() => setIsBulletinEditorOpen(true)}
+                  title="Schwarzes Brett verwalten"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors shadow-2xs"
+                >
+                  <Pin className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Schwarzes Brett</span>
+                  <span className="sm:hidden">Brett</span>
+                </button>
+              )}
+            </div>
           </div>
           <p className="text-lg text-gray-600 mt-2">
             Hier ist dein Kompass. In deinem eingestellten Zeitraum stehen{' '}
@@ -386,6 +411,9 @@ export const WelcomeDashboard: React.FC = () => {
         {/* Schwarzes Brett (befristete Vereins-Infos & App-Neuigkeiten) */}
         <DashboardBulletinWidget
           items={bulletinItems}
+          dismissedIds={dismissedBulletinIds}
+          onDismiss={(id) => setDismissedBulletinIds(dismissBulletinId(id))}
+          onUndismiss={(id) => setDismissedBulletinIds(undismissBulletinId(id))}
           calendarEvents={calendarEvents}
           userHelperStatus={userHelperStatus}
           canManageBulletin={canManageBulletin}
@@ -393,6 +421,8 @@ export const WelcomeDashboard: React.FC = () => {
           isEditorOpen={isBulletinEditorOpen}
           onOpenEditor={() => setIsBulletinEditorOpen(true)}
           onCloseEditor={() => setIsBulletinEditorOpen(false)}
+          isArchiveOpen={isBulletinArchiveOpen}
+          onCloseArchive={() => setIsBulletinArchiveOpen(false)}
         />
 
         {/* WhatsApp Reminder Alert */}

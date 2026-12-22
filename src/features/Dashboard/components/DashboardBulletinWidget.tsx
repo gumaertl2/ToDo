@@ -2,13 +2,12 @@
 // src/features/Dashboard/components/DashboardBulletinWidget.tsx
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pin, BookOpen, Calendar, ExternalLink, Check, Settings2, X, Gamepad2 } from 'lucide-react';
+import { Pin, BookOpen, Calendar, ExternalLink, Check, Settings2, X, Gamepad2, RotateCcw } from 'lucide-react';
 import type { CalendarEvent } from '../../../core/types/models';
 import {
-  dismissBulletinId,
   formatShortGermanDate,
   getBulletinRouteMeta,
-  getDismissedBulletinIds,
+  isBulletinEligibleForUser,
   isBulletinVisibleForUser,
 } from '../utils/bulletinService';
 import type { BulletinItem, BulletinLinkRoute, BulletinTargetStatus } from '../utils/bulletinService';
@@ -17,6 +16,9 @@ import { SudokuView } from '../../Sudoku/components/SudokuView';
 
 interface DashboardBulletinWidgetProps {
   items: BulletinItem[];
+  dismissedIds: string[];
+  onDismiss: (id: string) => void;
+  onUndismiss: (id: string) => void;
   calendarEvents: CalendarEvent[];
   userHelperStatus?: BulletinTargetStatus;
   canManageBulletin: boolean;
@@ -24,10 +26,15 @@ interface DashboardBulletinWidgetProps {
   isEditorOpen: boolean;
   onOpenEditor: () => void;
   onCloseEditor: () => void;
+  isArchiveOpen: boolean;
+  onCloseArchive: () => void;
 }
 
 export const DashboardBulletinWidget: React.FC<DashboardBulletinWidgetProps> = ({
   items,
+  dismissedIds,
+  onDismiss,
+  onUndismiss,
   calendarEvents,
   userHelperStatus,
   canManageBulletin,
@@ -35,24 +42,23 @@ export const DashboardBulletinWidget: React.FC<DashboardBulletinWidgetProps> = (
   isEditorOpen,
   onOpenEditor,
   onCloseEditor,
+  isArchiveOpen,
+  onCloseArchive,
 }) => {
   const navigate = useNavigate();
-  const [dismissedIds, setDismissedIds] = useState<string[]>(() => getDismissedBulletinIds());
   const [readingItem, setReadingItem] = useState<BulletinItem | null>(null);
   const [isArcadeOpen, setIsArcadeOpen] = useState(false);
 
   const visibleItems = items.filter((item) =>
     isBulletinVisibleForUser(item, dismissedIds, userHelperStatus)
   );
+  const dismissedActiveItems = items.filter(
+    (item) => dismissedIds.includes(item.id) && isBulletinEligibleForUser(item, userHelperStatus)
+  );
 
-  if (visibleItems.length === 0 && !isEditorOpen && !readingItem && !isArcadeOpen) {
+  if (visibleItems.length === 0 && !isEditorOpen && !isArchiveOpen && !readingItem && !isArcadeOpen) {
     return null;
   }
-
-  const handleDismiss = (id: string) => {
-    const next = dismissBulletinId(id);
-    setDismissedIds(next);
-  };
 
   const handleOpenLinkedEvent = (linkedEventId: string) => {
     const ev = calendarEvents.find((c) => c.id === linkedEventId);
@@ -161,7 +167,7 @@ export const DashboardBulletinWidget: React.FC<DashboardBulletinWidgetProps> = (
                   )}
                   <button
                     type="button"
-                    onClick={() => handleDismiss(item.id)}
+                    onClick={() => onDismiss(item.id)}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -242,7 +248,7 @@ export const DashboardBulletinWidget: React.FC<DashboardBulletinWidgetProps> = (
                 <button
                   type="button"
                   onClick={() => {
-                    handleDismiss(readingItem.id);
+                    onDismiss(readingItem.id);
                     setReadingItem(null);
                   }}
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
@@ -262,6 +268,102 @@ export const DashboardBulletinWidget: React.FC<DashboardBulletinWidgetProps> = (
           </div>
         );
       })()}
+
+      {isArchiveOpen && (
+        <div className="fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-gray-200 bg-amber-50 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Pin className="w-4 h-4 text-amber-600" />
+                <h3 className="font-bold text-gray-900">Gelesene Mitteilungen</h3>
+              </div>
+              <button
+                type="button"
+                onClick={onCloseArchive}
+                className="p-1 text-gray-500 hover:bg-white rounded-lg"
+                aria-label="Schließen"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-3">
+              {dismissedActiveItems.length === 0 ? (
+                <p className="text-xs text-gray-500 italic text-center py-6">
+                  Keine ausgeblendeten aktuellen Mitteilungen vorhanden.
+                </p>
+              ) : (
+                dismissedActiveItems.map((item) => {
+                  const linkedEvent = item.linkedEventId
+                    ? calendarEvents.find((c) => c.id === item.linkedEventId)
+                    : undefined;
+                  const routeMeta = getBulletinRouteMeta(item.linkedRoute);
+                  return (
+                    <div key={item.id} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                        Schwarzes Brett · {formatShortGermanDate(item.validFrom)}
+                      </div>
+                      <div className="font-bold text-sm text-gray-900">{item.title}</div>
+                      <p className="text-xs text-gray-700 whitespace-pre-line">{item.summary}</p>
+                      <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-amber-100">
+                        {item.details && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onCloseArchive();
+                              setReadingItem(item);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" />
+                            Mehr lesen
+                          </button>
+                        )}
+                        {linkedEvent && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onCloseArchive();
+                              handleOpenLinkedEvent(linkedEvent.id);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span className="truncate max-w-[180px]">{linkedEvent.title}</span>
+                          </button>
+                        )}
+                        {routeMeta && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onCloseArchive();
+                              handleOpenLinkedRoute(routeMeta.value);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-white text-xs font-bold inline-flex items-center gap-1 ${
+                              routeMeta.value === 'arcade'
+                                ? 'bg-amber-600 hover:bg-amber-700'
+                                : 'bg-slate-800 hover:bg-slate-900'
+                            }`}
+                          >
+                            {routeMeta.buttonLabel}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onUndismiss(item.id)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Wieder anheften
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {isEditorOpen && (
         <BulletinEditorModal

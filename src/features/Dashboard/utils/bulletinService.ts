@@ -99,9 +99,35 @@ export const dismissBulletinId = (id: string): string[] => {
   return next;
 };
 
+export const undismissBulletinId = (id: string): string[] => {
+  const current = getDismissedBulletinIds();
+  if (!current.includes(id)) return current;
+  const next = current.filter((x) => x !== id);
+  try {
+    localStorage.setItem(DISMISSED_BULLETINS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // localStorage voll/gesperrt ignorieren
+  }
+  return next;
+};
+
 export const isBulletinInDateRange = (item: BulletinItem, todayIso: string = getTodayIsoDate()): boolean => {
   if (!item.validFrom || !item.validUntil) return true;
   return todayIso >= item.validFrom && todayIso <= item.validUntil;
+};
+
+export const isBulletinEligibleForUser = (
+  item: BulletinItem,
+  userHelperStatus?: BulletinTargetStatus,
+  todayIso: string = getTodayIsoDate()
+): boolean => {
+  if (!isBulletinInDateRange(item, todayIso)) return false;
+  if (item.targetStatuses && item.targetStatuses.length > 0) {
+    if (!userHelperStatus || !item.targetStatuses.includes(userHelperStatus)) {
+      return false;
+    }
+  }
+  return true;
 };
 
 export const isBulletinVisibleForUser = (
@@ -111,13 +137,7 @@ export const isBulletinVisibleForUser = (
   todayIso: string = getTodayIsoDate()
 ): boolean => {
   if (dismissedIds.includes(item.id)) return false;
-  if (!isBulletinInDateRange(item, todayIso)) return false;
-  if (item.targetStatuses && item.targetStatuses.length > 0) {
-    if (!userHelperStatus || !item.targetStatuses.includes(userHelperStatus)) {
-      return false;
-    }
-  }
-  return true;
+  return isBulletinEligibleForUser(item, userHelperStatus, todayIso);
 };
 
 export const subscribeBulletinItems = (
