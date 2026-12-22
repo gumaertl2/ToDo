@@ -40,7 +40,7 @@ const PERMISSION_ROWS = [
   { key: 'viewRoles', label: 'Rollen & Ämter sehen', group: 'Sichtbarkeit (Menü & Tabs)' },
 
   { key: 'viewAllReminders', label: 'Alle Erinnerungen sehen (Admin)', group: 'Aktionen & Rechte' }, 
-  { key: 'viewAppUsers', label: 'App-Nutzer verwalten (Logins)', group: 'Aktionen & Rechte' }, 
+  { key: 'viewAppUsers', label: 'App-Nutzer & Schwarzes Brett verwalten', group: 'Aktionen & Rechte' }, 
   { key: 'manageMitglieder', label: 'Mitglieder verwalten (Adressbuch)', group: 'Aktionen & Rechte' },
   { key: 'manageTeamPins', label: 'Wettkampf-Codes verwalten', group: 'Aktionen & Rechte' },
   { key: 'manageCalendarSetup', label: 'Kalender Abos, Dienste u. Termine verwalten', group: 'Aktionen & Rechte' },

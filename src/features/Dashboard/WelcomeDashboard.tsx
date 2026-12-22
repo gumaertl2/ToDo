@@ -1,3 +1,4 @@
+// [2026-12-22] - FEATURE: Schwarzes Brett (DashboardBulletinWidget) oberhalb der Dashboard-Karten integriert (gesteuert über viewAppUsers / Admin).
 // [2026-12-02] [10:38] - UX-FEATURE: Kompass-Links ("Termine", "Dienste", "fällige Aufgaben") steuern im Modus "Nach Datum" einen 1-Klick-Schnellfilter auf der Timeline (inkl. Singular/Plural-Feinschliff).
 // [2026-12-01] - UX-IMPROVEMENT: Umschalter "Nach Themen | Nach Datum" aus dem Begrüßungs-Header direkt über den Termin-/Timeline-Bereich verschoben und Datums-Optionen hinter einem kompakten Einstellungs-Button gebündelt.
 // [2026-12-01] - UX-FEATURE: Konfigurierbare Zeiträume für Geburtstage (Default 7), Ehrungen (Default 30) und Rückblick (Default 3) im WelcomeDashboard (localStorage-persistiert) ergänzt.
@@ -14,7 +15,7 @@
 // src/features/Dashboard/WelcomeDashboard.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageCircle, LayoutGrid, CalendarClock, SlidersHorizontal, Layers, CheckCircle2 } from 'lucide-react';
+import { MessageCircle, LayoutGrid, CalendarClock, SlidersHorizontal, Layers, CheckCircle2, Pin } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
 import { ItemFormModal } from '../Shared/ItemFormModal';
 import { DaysStepperInput } from '../Shared/DaysStepperInput';
@@ -29,10 +30,32 @@ import { DashboardTasksWidget } from './components/DashboardTasksWidget';
 import { DashboardChronologicalView } from './components/DashboardChronologicalView';
 import type { TimelineQuickFilter } from './components/DashboardChronologicalView';
 import { DashboardCelebrationsWidget } from './components/DashboardCelebrationsWidget';
+import { DashboardBulletinWidget } from './components/DashboardBulletinWidget';
+import { subscribeBulletinItems } from './utils/bulletinService';
+import type { BulletinItem } from './utils/bulletinService';
 
 export const WelcomeDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { user, saveAgendaItem, fetchTasks, events } = useClubStore();
+  const { user, helpers, roleProfiles, calendarEvents, saveAgendaItem, fetchTasks, events } = useClubStore();
+
+  const [bulletinItems, setBulletinItems] = useState<BulletinItem[]>([]);
+  const [isBulletinEditorOpen, setIsBulletinEditorOpen] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeBulletinItems(setBulletinItems);
+    return () => unsub();
+  }, []);
+
+  const currentProfile = roleProfiles.find((p) => p.id === user?.roleProfileId);
+  const canManageBulletin = Boolean(
+    user?.roleProfileId === 'pro-admin' ||
+      user?.rolle === 'ADMIN' ||
+      currentProfile?.permissions?.viewAppUsers ||
+      user?.permissions?.canManageUsers
+  );
+  const userHelperStatus = helpers.find(
+    (h) => h.email && user?.email && h.email.toLowerCase() === user.email.toLowerCase()
+  )?.memberStatus;
 
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Task | null>(null);
@@ -280,7 +303,21 @@ export const WelcomeDashboard: React.FC = () => {
     <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="mb-6 sm:mb-8">
-          <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
+            {canManageBulletin && (
+              <button
+                type="button"
+                onClick={() => setIsBulletinEditorOpen(true)}
+                title="Schwarzes Brett verwalten"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors shadow-2xs shrink-0"
+              >
+                <Pin className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Schwarzes Brett</span>
+                <span className="sm:hidden">Brett</span>
+              </button>
+            )}
+          </div>
           <p className="text-lg text-gray-600 mt-2">
             Hier ist dein Kompass. In deinem eingestellten Zeitraum stehen{' '}
             <button
@@ -345,6 +382,18 @@ export const WelcomeDashboard: React.FC = () => {
             )}
           </p>
         </div>
+
+        {/* Schwarzes Brett (befristete Vereins-Infos & App-Neuigkeiten) */}
+        <DashboardBulletinWidget
+          items={bulletinItems}
+          calendarEvents={calendarEvents}
+          userHelperStatus={userHelperStatus}
+          canManageBulletin={canManageBulletin}
+          authorName={user?.name || 'Vorstand'}
+          isEditorOpen={isBulletinEditorOpen}
+          onOpenEditor={() => setIsBulletinEditorOpen(true)}
+          onCloseEditor={() => setIsBulletinEditorOpen(false)}
+        />
 
         {/* WhatsApp Reminder Alert */}
         {isAppUser && pendingWhatsAppReminders > 0 && (

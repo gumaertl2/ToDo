@@ -395,9 +395,9 @@ Die App ist streng nach dem Grundsatz *Privacy by Design* und den Vorgaben der e
 * **Admin (`src/features/Admin/`):** `OrphanCleanupModal.tsx` (Papierkorb-Verwaltung und Soft-Delete Cleanup).
 * **Auth & Datenschutz (`src/features/Auth/`):** `AuthGuard.tsx`, `LoginView.tsx` (inkl. Logo-Doppelklick-Easter-Egg auf `/pause`), `DsgvoClickwrap.tsx`.
 * **Dashboard (`src/features/Dashboard/`):** 
-  * `DashboardView.tsx`, `WelcomeDashboard.tsx` (Rollenbasierte Kommandozentrale mit `Nach Themen | Nach Datum`-Umschaltung und 1-Klick-Schnellfilter im Kompass).
-  * `hooks/useDashboardData.ts` (Daten-Beschaffer inkl. Geburtstags- & Ehrungs-Berechnung).
-  * `components/`: `DashboardCelebrationsWidget.tsx` (Geburtstags- & Ehrungs-Radar mit Poka-Yoke WhatsApp-Glückwünschen & persönlichen Grußtext-Vorlagen), `DashboardChronologicalView.tsx` (Chronologische Tages-Timeline inkl. Aufgaben-Toggle & Schnellfilter), `DashboardEventsWidget.tsx`, `DashboardServicesWidget.tsx`, `DashboardSessionsWidget.tsx`, `DashboardTasksWidget.tsx`.
+  * `DashboardView.tsx`, `WelcomeDashboard.tsx` (Rollenbasierte Kommandozentrale mit `Nach Themen | Nach Datum`-Umschaltung, 1-Klick-Schnellfilter im Kompass & Schwarzes Brett).
+  * `hooks/useDashboardData.ts` (Daten-Beschaffer inkl. Geburtstags- & Ehrungs-Berechnung), `utils/bulletinService.ts` (Schwarzes Brett über `settings/bulletin` mit Zeitraum, Status-Zielgruppe & `localStorage`-Gelesen-Speicher).
+  * `components/`: `DashboardBulletinWidget.tsx` & `BulletinEditorModal.tsx` (Schwarzes Brett inkl. „Mehr lesen“-Modal, Termin-/App-Verlinkung & Admin-Verwaltung über `viewAppUsers`), `DashboardCelebrationsWidget.tsx` (Geburtstags- & Ehrungs-Radar mit Poka-Yoke WhatsApp-Glückwünschen & persönlichen Grußtext-Vorlagen), `DashboardChronologicalView.tsx` (Chronologische Tages-Timeline inkl. Aufgaben-Toggle & Schnellfilter), `DashboardEventsWidget.tsx`, `DashboardServicesWidget.tsx`, `DashboardSessionsWidget.tsx`, `DashboardTasksWidget.tsx`.
 * **Events & Kalender (`src/features/Events/`):** 
   * `CalendarView.tsx` (Haupt-Kalender-Hub inkl. dynamischem `webcal://`-Abo-Generator und Einsatz-Highlighting in der Monats-/Wochen-/Tagesansicht).
   * `components/CalendarMonthGridView.tsx` (Rollierendes 5-Wochen-Monatsgitter mit durchgehenden Mehrtages-Balken für Ferien, 1-Tages-Feiertags-Korrektur, Einsatz-Highlighting und `🏠`/`🚗`-Badges).
