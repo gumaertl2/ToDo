@@ -445,7 +445,7 @@ export const useSudokuGame = () => {
   const clearCell = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
     const cell = board[selectedCell];
-    if (!cell || cell.isFixed || cell.value !== null) return;
+    if (!cell || cell.isFixed) return;
     
     let newBoard = [...board];
     newBoard[selectedCell] = { ...cell, value: null, notes: [], pairNotes: [] };
