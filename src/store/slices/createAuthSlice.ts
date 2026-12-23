@@ -314,6 +314,8 @@ export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set
       calendarEvents: [],
       calendarSubscriptions: [],
       matchLineups: [],
+      teamPins: [],
+      allAgendaItems: [],
       // CHIRURGISCHER EINGRIFF: Alle unsub-Pointer beim Logout explizit auf null setzen, 
       // damit das Early-Return beim Re-Login die Listener nicht fälschlicherweise blockiert.
       unsubTasks: null,

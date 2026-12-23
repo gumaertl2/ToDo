@@ -35,7 +35,9 @@ export const createMatchLineupSlice: StateCreator<MatchLineupSlice, [], [], Matc
       return;
     }
     
-    set({ isMatchLineupsLoading: true });
+    if (get().matchLineups.length === 0) {
+      set({ isMatchLineupsLoading: true });
+    }
     
     const sub = onSnapshot(collection(db, 'match_lineups'), (snap) => {
       const lineups: MatchLineup[] = [];

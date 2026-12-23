@@ -52,6 +52,26 @@ export interface BulletinItem {
 }
 
 const DISMISSED_BULLETINS_STORAGE_KEY = 'papatodo_dismissed_bulletins_v1';
+const CACHED_BULLETINS_STORAGE_KEY = 'papatodo_cached_bulletins_v1';
+
+const readCachedBulletins = (): BulletinItem[] => {
+  try {
+    const raw = localStorage.getItem(CACHED_BULLETINS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BulletinItem[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeCachedBulletins = (items: BulletinItem[]): void => {
+  try {
+    localStorage.setItem(CACHED_BULLETINS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // localStorage voll/gesperrt ignorieren
+  }
+};
 
 export const getTodayIsoDate = (): string => {
   const now = new Date();
@@ -143,11 +163,16 @@ export const isBulletinVisibleForUser = (
 export const subscribeBulletinItems = (
   onUpdate: (items: BulletinItem[]) => void
 ): (() => void) => {
+  const cached = readCachedBulletins();
+  if (cached.length > 0) {
+    onUpdate(cached);
+  }
   try {
     return onSnapshot(
       doc(db, 'settings', 'bulletin'),
       (snap) => {
         if (!snap.exists()) {
+          writeCachedBulletins([]);
           onUpdate([]);
           return;
         }
@@ -162,6 +187,7 @@ export const subscribeBulletinItems = (
                 typeof (entry as BulletinItem).title === 'string'
             )
         );
+        writeCachedBulletins(validItems);
         onUpdate(validItems);
       },
       (err) => {

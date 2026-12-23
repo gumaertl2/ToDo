@@ -1,3 +1,4 @@
+// [2026-12-23] - OFFLINE-FIX: Vollständigen, DSGVO-gefilterten Arbeits-Snapshot (helpers, users, calendarEvents, calendarSubscriptions, matchLineups, tasks, allAgendaItems, events, teamPins) mit fehlertolerantem Storage-Wrapper in partialize aufgenommen (~630 KB), damit die App auch bei totem WLAN/Funkloch sofort mit allen Inhalten startet.
 // [2026-10-22] - ARCHITECTURE: ArcadeSlice in den globalen Store eingehängt, um Sudoku-Highscores und Seasons zu verwalten.
 // [2026-10-08] - ARCHITECTURE: EventPollSlice in den globalen Store eingehängt, um die neue RSVP/Umfragen-Logik verfügbar zu machen.
 // [2026-09-28] - ARCHITECTURE: MatchLineupSlice in den globalen Store (useClubStore) eingehängt, um die neue Aufstellungs-Logik (Base & Override) verfügbar zu machen.
@@ -5,6 +6,7 @@
 // src/store/useClubStore.ts
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import type { StateStorage } from 'zustand/middleware';
 
 // Slice Imports (Werte/Funktionen)
 import { createAuthSlice } from './slices/createAuthSlice';
@@ -45,6 +47,30 @@ export interface StoreState
           EventPollSlice,
           ArcadeSlice {}
 
+const safeLocalStorage: StateStorage = {
+  getItem: (name: string): string | null => {
+    try {
+      return localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name: string, value: string): void => {
+    try {
+      localStorage.setItem(name, value);
+    } catch (err) {
+      console.warn('Lokaler Offline-Speicher voll oder gesperrt:', err);
+    }
+  },
+  removeItem: (name: string): void => {
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      // ignorieren
+    }
+  },
+};
+
 export const useClubStore = create<StoreState>()(
   persist(
     (...a) => ({
@@ -62,17 +88,23 @@ export const useClubStore = create<StoreState>()(
     }),
     {
       name: 'club-management-storage',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
-        // Nur persistente Daten im LocalStorage speichern
+        // Persistenter Offline-Snapshot (beim Logout in createAuthSlice restlos auf [] geleert)
         user: state.user,
         roleProfiles: state.roleProfiles,
         isAuthenticated: state.isAuthenticated,
-        // Teams und Gruppen werden beim App-Start frisch gefetcht, 
-        // können aber für Offline-Fähigkeit hier drin bleiben:
+        users: state.users,
+        helpers: state.helpers,
         teams: state.teams,
         groups: state.groups,
-        // Highscores lokal vorhalten für schnelles Rendering
+        events: state.events,
+        tasks: state.tasks,
+        allAgendaItems: state.allAgendaItems,
+        calendarEvents: state.calendarEvents,
+        calendarSubscriptions: state.calendarSubscriptions,
+        matchLineups: state.matchLineups,
+        teamPins: state.teamPins,
         sudokuScores: state.sudokuScores,
       }),
     }

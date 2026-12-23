@@ -117,7 +117,9 @@ export const createCalendarSlice: StateCreator<CalendarSlice, [], [], CalendarSl
       return;
     }
     
-    set({ isCalendarLoading: true });
+    if (get().calendarEvents.length === 0 && get().calendarSubscriptions.length === 0) {
+      set({ isCalendarLoading: true });
+    }
     
     const eSub = onSnapshot(collection(db, 'calendar_events'), (snap) => {
       const events: CalendarEvent[] = [];

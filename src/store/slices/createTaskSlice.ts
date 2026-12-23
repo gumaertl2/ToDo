@@ -286,7 +286,9 @@ export const createTaskSlice: StateCreator<TaskSlice, [], [], TaskSlice> = (set,
       return { success: true, data: [] };
     }
 
-    set({ isTasksLoading: true });
+    if (get().tasks.length === 0 && get().allAgendaItems.length === 0) {
+      set({ isTasksLoading: true });
+    }
     try {
       const q = query(collection(db, 'agenda_items'));
       const unsub = onSnapshot(q, (querySnapshot) => {

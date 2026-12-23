@@ -29,7 +29,9 @@ export const createTeamPinsSlice: StateCreator<TeamPinsSlice, [], [], TeamPinsSl
       return;
     }
     
-    set({ isTeamPinsLoading: true });
+    if (get().teamPins.length === 0) {
+      set({ isTeamPinsLoading: true });
+    }
     
     const sub = onSnapshot(collection(db, 'team_pins'), (snap) => {
       const pins: TeamPin[] = [];

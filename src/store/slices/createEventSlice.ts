@@ -101,7 +101,9 @@ export const createEventSlice: StateCreator<EventSlice, [], [], EventSlice> = (s
     // CHIRURGISCHER EINGRIFF: Quoten-Falle für globale Events geschlossen!
     if (get().unsubEvents) return;
     
-    set({ isEventsLoading: true });
+    if (get().events.length === 0) {
+      set({ isEventsLoading: true });
+    }
     
     const unsub = onSnapshot(collection(db, 'events'), (snap) => {
       const events: Event[] = [];

@@ -56,8 +56,10 @@ export interface UserSlice {
 
 export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set, get) => {
   let allHelpers: Helper[] = [];
+  let hasLoadedLiveHelpers = false;
 
   const updateFilteredHelpers = () => {
+    if (!hasLoadedLiveHelpers) return;
     const globalState = get();
     const currentUser = globalState.user;
     const myHelper = currentUser ? allHelpers.find(h => h.email?.toLowerCase() === currentUser.email?.toLowerCase()) : null;
@@ -199,7 +201,9 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
       
       get().fetchRoleProfiles();
       
-      set({ isUsersLoading: true });
+      if (get().helpers.length === 0) {
+        set({ isUsersLoading: true });
+      }
       
       const uSub = onSnapshot(collection(db, 'users'), (snap) => {
         const users: User[] = [];
@@ -211,11 +215,19 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
         const helpersList: Helper[] = [];
         snap.forEach((d) => helpersList.push(d.data() as Helper));
         allHelpers = helpersList;
+        hasLoadedLiveHelpers = true;
         updateFilteredHelpers();
         set({ isUsersLoading: false });
       });
 
-      set({ unsubUsers: uSub, unsubHelpers: hSub });
+      set({
+        unsubUsers: uSub,
+        unsubHelpers: () => {
+          hasLoadedLiveHelpers = false;
+          allHelpers = [];
+          hSub();
+        },
+      });
     },
 
     fetchGroups: async () => {
