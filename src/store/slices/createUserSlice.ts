@@ -3,6 +3,7 @@
 // [2026-10-17] - OPTIMIZATION: Firebase onSnapshot Listener-Zerstörung in fetchUsersAndHelpers & fetchRoleProfiles verhindert (Early Return), um Free-Tier Lese-Quoten zu sparen.
 // [2026-07-27] - SEC-FEATURE: Neues Recht 'viewJugend' in Standard-Profile und die harte Filter-Pipeline integriert (DSGVO-Schutz Minderjährige).
 // [2026-07-26] - SEC-FIX: Rechte-Prüfung in updateFilteredHelpers repariert. (Fehlerhaftes Überschreiben von Rollen-Profilen durch leere User-Rechte behoben, was Admins blockiert hat).
+// [2026-12-23] - FEATURE: Metadaten-Sync-Signal (fromCache === false) im schlanken role_profiles-Listener an syncStatus angebunden (0 Extra-Reads).
 // [2026-07-26] - BUGFIX: Initiales Systemprofil 'pro-gast' von 'Gast' auf 'Mitglied' umbenannt.
 // [2026-07-26] - SEC-FIX: Harter DSGVO-Filter eingebaut: Passive Mitglieder werden für normale App-Nutzer (ohne 'manageMitglieder' oder 'viewEhrungen') nun komplett aus dem lokalen Store gefiltert.
 // [2026-07-22] - CHIRURGISCHER EINGRIFF: DSGVO Passiv-Mitglieder-Firewall (Schwärzungs-Logik) an Clickwrap-Zustimmungen gekoppelt.
@@ -14,6 +15,7 @@ import type { Result } from '../../core/types/shared';
 import { collection, onSnapshot, doc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import type { StoreState } from '../useClubStore';
+import { markServerSyncSuccess, markSnapshotFromCache } from '../../core/utils/syncStatus';
 
 export interface UserSlice {
   users: User[];
@@ -142,9 +144,19 @@ export const createUserSlice: StateCreator<StoreState, [], [], UserSlice> = (set
       // CHIRURGISCHER EINGRIFF: Quoten-Falle geschlossen!
       if (get().unsubRoleProfiles) return;
       
-      const rpSub = onSnapshot(collection(db, 'role_profiles'), async (snap) => {
-        if (snap.empty) {
-          const batch = writeBatch(db);
+      const rpSub = onSnapshot(
+        collection(db, 'role_profiles'),
+        { includeMetadataChanges: true },
+        async (snap) => {
+          if (!snap.metadata.fromCache) {
+            markServerSyncSuccess();
+          } else {
+            markSnapshotFromCache();
+          }
+
+          if (snap.empty) {
+            if (snap.metadata.fromCache) return;
+            const batch = writeBatch(db);
           const defaults: RoleProfile[] = [
             { 
               id: 'pro-admin', schemaVersion: '1.0', name: 'ADMIN', isSystemRole: true, 

@@ -1,4 +1,5 @@
 // src/store/slices/createAuthSlice.ts
+// [2026-12-23] - PERFORMANCE & OFFLINE-FIX: 1) Telemetrie-Writes (lastActivityAt) in resolveUserProfile entkoppelt (non-blocking), 2) Bei schwachem Netz / Offline-Cache bleibt eine lokal bestätigte Sitzung erhalten statt auf /login zurückzufallen.
 // [2026-10-23] - CHIRURGISCHER EINGRIFF: unsubArcade zum Logout-Reset hinzugefügt (Offline/Quoten-Schutz).
 // [2026-10-18] - UX-FEATURE: Auto-Account-Provisioning in resetPassword integriert. Existiert eine E-Mail noch nicht in Firebase Auth, wird der Account unsichtbar im Hintergrund angelegt und sofort der Passwort-Erstellen-Link per E-Mail versendet.
 // [2026-10-17] - BUGFIX: Alle unsub-Listener-Variablen beim Logout explizit auf null gesetzt, um Re-Login Blockaden durch Early-Return zu verhindern.
@@ -25,6 +26,7 @@ import {
 import { collection, query, where, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
 import type { Result } from '../../core/types/shared';
 import type { StoreState } from '../useClubStore';
+import { markServerSyncSuccess } from '../../core/utils/syncStatus';
 
 export interface AuthSlice {
   user: User | null;
@@ -41,14 +43,20 @@ export interface AuthSlice {
 // Blockiert während der unsichtbaren Hintergrund-Account-Anlage kurzzeitig den onAuthStateChanged-Listener
 let isSilentProvisioning = false;
 
-async function resolveUserProfile(firebaseUser: { uid: string, email: string | null }): Promise<User | null> {
-  if (!firebaseUser.email) return null;
+interface ResolvedProfileResult {
+  user: User | null;
+  fromServer: boolean;
+}
+
+async function resolveUserProfile(firebaseUser: { uid: string; email: string | null }): Promise<ResolvedProfileResult> {
+  if (!firebaseUser.email) return { user: null, fromServer: true };
   
   const normalizedEmail = firebaseUser.email.toLowerCase().trim();
   const now = Date.now();
   
   const q = query(collection(db, 'users'), where('email', '==', normalizedEmail));
   const querySnapshot = await getDocs(q);
+  let sawServerResponse = !querySnapshot.metadata.fromCache;
   
   let userData: User | null = null;
   let userDocId: string | null = null;
@@ -60,6 +68,7 @@ async function resolveUserProfile(firebaseUser: { uid: string, email: string | n
   } else {
     const docRef = doc(db, 'users', firebaseUser.uid);
     const docSnap = await getDoc(docRef);
+    sawServerResponse = sawServerResponse && !docSnap.metadata.fromCache;
     
     if (docSnap.exists()) {
       userDocId = firebaseUser.uid;
@@ -67,6 +76,7 @@ async function resolveUserProfile(firebaseUser: { uid: string, email: string | n
     } else {
       const helperQ = query(collection(db, 'helpers'), where('email', '==', normalizedEmail));
       const helperSnap = await getDocs(helperQ);
+      sawServerResponse = sawServerResponse && !helperSnap.metadata.fromCache;
       
       if (!helperSnap.empty) {
         helperDocId = helperSnap.docs[0].id;
@@ -86,21 +96,35 @@ async function resolveUserProfile(firebaseUser: { uid: string, email: string | n
     }
   }
 
+  if (sawServerResponse) {
+    markServerSyncSuccess();
+  }
+
   if (userData) {
-    if (userDocId) {
-      await updateDoc(doc(db, 'users', userDocId), { lastActivityAt: now });
-      const helperQ = query(collection(db, 'helpers'), where('email', '==', normalizedEmail));
-      const helperSnap = await getDocs(helperQ);
-      if (!helperSnap.empty) {
-        await updateDoc(doc(db, 'helpers', helperSnap.docs[0].id), { hasAppAccess: true, lastAppLoginAt: now });
+    const capturedUserDocId = userDocId;
+    const capturedHelperDocId = helperDocId;
+    // Telemetrie-Updates laufen im Hintergrund und blockieren niemals den App-Start bei schwachem Empfang
+    void (async () => {
+      try {
+        if (capturedUserDocId) {
+          await updateDoc(doc(db, 'users', capturedUserDocId), { lastActivityAt: now });
+          const helperQ = query(collection(db, 'helpers'), where('email', '==', normalizedEmail));
+          const helperSnap = await getDocs(helperQ);
+          if (!helperSnap.empty) {
+            await updateDoc(doc(db, 'helpers', helperSnap.docs[0].id), { hasAppAccess: true, lastAppLoginAt: now });
+          }
+        } else if (capturedHelperDocId) {
+          await updateDoc(doc(db, 'helpers', capturedHelperDocId), { lastActivityAt: now, hasAppAccess: true, lastAppLoginAt: now });
+        }
+      } catch {
+        // Offline / schwaches Netz: Telemetrie wird beim nächsten Online-Start aktualisiert
       }
-    } else if (helperDocId) {
-      await updateDoc(doc(db, 'helpers', helperDocId), { lastActivityAt: now, hasAppAccess: true, lastAppLoginAt: now });
-    }
+    })();
+
     userData = { ...userData, lastActivityAt: now };
   }
 
-  return userData;
+  return { user: userData, fromServer: sawServerResponse };
 }
 
 export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set, get) => ({
@@ -150,7 +174,17 @@ export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set
         return;
       }
 
-      set({ isAuthLoading: true });
+      const existingUser = get().user;
+      const hasMatchingCachedUser = Boolean(
+        get().isAuthenticated &&
+          existingUser &&
+          firebaseUser?.email &&
+          existingUser.email.toLowerCase().trim() === firebaseUser.email.toLowerCase().trim()
+      );
+
+      if (!hasMatchingCachedUser) {
+        set({ isAuthLoading: true });
+      }
       
       if (firebaseUser && firebaseUser.email) {
         if (!firebaseUser.emailVerified) {
@@ -161,10 +195,13 @@ export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set
         }
 
         try {
-          const userData = await resolveUserProfile(firebaseUser);
+          const { user: userData, fromServer } = await resolveUserProfile(firebaseUser);
           
           if (userData) {
             set({ user: userData, isAuthenticated: true, isAuthLoading: false });
+          } else if (!fromServer && hasMatchingCachedUser) {
+            // Leerer Offline-Cache (z. B. bei schwachem Empfang): bekannte lokale Sitzung behalten!
+            set({ isAuthLoading: false });
           } else {
             console.error(`Kein Profil für die E-Mail ${firebaseUser.email} gefunden.`);
             window.alert(`Zugriff verweigert: Die E-Mail ${firebaseUser.email} steht nicht auf der offiziellen Vereinsliste. Du wurdest aus Sicherheitsgründen abgemeldet.`);
@@ -172,8 +209,12 @@ export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set
             set({ user: null, isAuthenticated: false, isAuthLoading: false });
           }
         } catch (e) {
-          console.error("Fehler beim Laden des User-Profils:", e);
-          set({ user: null, isAuthenticated: false, isAuthLoading: false });
+          console.warn("Netzwerk-/Offline-Fallback beim Laden des User-Profils:", e);
+          if (hasMatchingCachedUser) {
+            set({ isAuthLoading: false });
+          } else {
+            set({ user: null, isAuthenticated: false, isAuthLoading: false });
+          }
         }
       } else {
         set({ user: null, isAuthenticated: false, isAuthLoading: false });
@@ -211,7 +252,7 @@ export const createAuthSlice: StateCreator<StoreState, [], [], AuthSlice> = (set
         throw new Error("Dein Account ist noch nicht aktiviert. Wir haben dir gerade einen NEUEN Bestätigungslink gesendet! (Bitte prüfe auch deinen Spam-Ordner).");
       }
 
-      const userData = await resolveUserProfile(userCredential.user);
+      const { user: userData } = await resolveUserProfile(userCredential.user);
       
       if (!userData) {
         await signOut(auth);

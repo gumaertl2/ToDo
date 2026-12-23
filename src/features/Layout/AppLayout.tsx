@@ -1,3 +1,4 @@
+// [2026-12-23] - FEATURE: Dezente Live-/Offline-Sync-Anzeige (Uhrzeit des letzten Server-Abgleichs) unter 'Abmelden' bei Build & DB ergänzt.
 // [2026-12-17] - FEATURE: 'arcadeOnly'-Rollenprüfung in AppLayout ergänzt (überspringt Vereins-Daten-Fetch und öffnet direkt die Arcade inkl. Logout bei Zurück).
 // [2026-10-26] - UX-NAVIGATION: Feste Top-5-Reihenfolge (Start, Kalender, User, nuScore, Erinnerungen) garantiert immer in der primären Mobile-Leiste; Sitzungen, Dashboard und Meine ToDos folgen danach im Menü.
 // [2026-10-22] - FEATURE: Easter-Egg Arcade-Hub integriert (Doppelklick auf Desktop-Logo oder Mobile-Home-Button öffnet das Vereins-Sudoku).
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
 import { isArcadeOnlyUser } from '../../core/utils/arcadeAccess';
+import { useSyncStatus, formatSyncStatusLabel } from '../../core/utils/syncStatus';
 import { DsgvoClickwrap } from '../Auth/DsgvoClickwrap';
 import { MyProfileModal } from '../Users/MyProfileModal';
 import { SudokuView } from '../Sudoku/components/SudokuView';
@@ -113,6 +115,8 @@ export const AppLayout: React.FC = () => {
   
   const appVersion = typeof __APP_BUILD_DATE__ !== 'undefined' ? __APP_BUILD_DATE__ : 'Dev-Modus';
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'unbekannt';
+  const syncStatus = useSyncStatus();
+  const syncLabel = formatSyncStatusLabel(syncStatus);
 
   useEffect(() => {
     localStorage.setItem('papatodo_sidebar_pinned', String(isPinned));
@@ -525,6 +529,7 @@ export const AppLayout: React.FC = () => {
           <div className={`text-center text-[10px] leading-tight text-gray-400 font-medium transition-all duration-300 mt-1.5 ${isExpanded ? 'opacity-100 block' : 'opacity-0 hidden'}`}>
             <div className="truncate">Build: {appVersion}</div>
             <div className="truncate">DB: {projectId}</div>
+            <div className="truncate">Sync: {syncLabel}</div>
           </div>
         </div>
       </aside>
@@ -683,8 +688,9 @@ export const AppLayout: React.FC = () => {
                 Abmelden
               </button>
               
-              <div className="text-center text-[10px] text-gray-400 pt-2 pb-1 font-medium">
-                Build: {appVersion} • DB: {projectId}
+              <div className="text-center text-[10px] text-gray-400 pt-2 pb-1 font-medium space-y-0.5">
+                <div>Build: {appVersion} • DB: {projectId}</div>
+                <div>Sync: {syncLabel}</div>
               </div>
             </div>
           </div>
