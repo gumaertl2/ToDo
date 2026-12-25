@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuBoard.tsx
+// [2026-12-25] - FEATURE: Visuelle Rückmeldung im 2-Reihen-Modus ('isDualKeypad'): 1x Tippen = normale Auswahl (Zahl oder Notiz), nach Notiz-Eintrag = hellblauer Notiz-Fokus (obere Reihe schaltet sicher auf Gelb-Suche).
 // [2026-12-16] - UX-IMPROVEMENT: Notiz-Modus färbt Außenrahmen und 3x3-Blocktrennlinien blau (isNotesMode), um Fehleingaben zu verhindern.
 // [2026-12-16] - UX-IMPROVEMENT: Coach-Vorschau differenziert nun Muster-Zellen (Amber + Ziffer-Highlight) und Streich-Zellen (Rose + rot durchgestrichene Kandidaten).
 // [2026-12-15] - FEATURE: Coach-Zielzelle & Hilfszellen-Markierung (emerald) für den Lern-Coach ergänzt.
@@ -21,6 +22,8 @@ interface SudokuBoardProps {
   onToggleRowMemo: (row: number) => void;
   onToggleColMemo: (col: number) => void;
   isNotesMode?: boolean;
+  isDualKeypad?: boolean;
+  isCellArmedForValue?: boolean;
   coachTargetIndex?: number | null;
   coachHighlightIndices?: number[];
   coachSourcePreviews?: CoachSourcePreview[];
@@ -42,6 +45,8 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
   onToggleRowMemo,
   onToggleColMemo,
   isNotesMode = false,
+  isDualKeypad = false,
+  isCellArmedForValue = false,
   coachTargetIndex = null,
   coachHighlightIndices = [],
   coachSourcePreviews = [],
@@ -168,7 +173,15 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
             } else if (isCoachTarget) {
               bgClass = 'bg-emerald-200 ring-2 ring-inset ring-emerald-600';
             } else if (isSelected) {
-              bgClass = isNotesMode ? 'bg-blue-200 ring-2 ring-inset ring-blue-600' : 'bg-blue-300';
+              if (isDualKeypad) {
+                if (cell.value === null && !isCellArmedForValue) {
+                  bgClass = 'bg-sky-100 ring-2 ring-inset ring-blue-500';
+                } else {
+                  bgClass = 'bg-blue-300';
+                }
+              } else {
+                bgClass = isNotesMode ? 'bg-blue-200 ring-2 ring-inset ring-blue-600' : 'bg-blue-300';
+              }
             } else if (isCoachElim) {
               bgClass = 'bg-rose-50 ring-2 ring-inset ring-rose-300';
             } else if (isCoachSource) {

@@ -1,4 +1,5 @@
 // src/features/Sudoku/hooks/useSudokuGame.ts
+// [2026-12-25] - FEATURE: Optionaler 2-Reihen-Direkt-Notiz-Modus ('isDualKeypad' via localStorage): 1x Feld tippen erlaubt sofort Zahl oben oder Notiz unten; nach einem Notiz-Tipp schaltet die obere Reihe automatisch sicher auf Gelb-Suche zurück.
 // [2026-12-16] - BUGFIX: Harte Überschreibsperre in 'setNumber' (cell.value !== null): bereits eingetragene Zahlen müssen erst gelöscht werden.
 // [2026-12-16] - FEATURE: 'switchToPracticeMode', 'applyCoachSnyderPair' und Snyder-/Voll-Notiz-Ergänzung in 'applyCoachEliminations' ergänzt.
 // [2026-12-15] - FEATURE: Sofortige Lösungsfehler-Prüfung im 'practice'-Modus (+60s im Hintergrund) sowie persistentes 'coachCount'-Tracking für faire Hall-of-Fame-Sperre ergänzt.
@@ -53,6 +54,15 @@ export type SavedSudokuMap = Partial<Record<SudokuDifficulty, SavedSudokuGame>>;
 
 const SUDOKU_SAVE_MAP_KEY = 'papatodo_sudoku_saved_games_by_diff';
 const LEGACY_SUDOKU_SAVE_KEY = 'papatodo_sudoku_saved_game';
+const SUDOKU_DUAL_KEYPAD_KEY = 'papatodo_sudoku_dual_keypad';
+
+const loadDualKeypadFromStorage = (): boolean => {
+  try {
+    return localStorage.getItem(SUDOKU_DUAL_KEYPAD_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
 
 const isValidSavedGame = (item: any): item is SavedSudokuGame => {
   return Boolean(item && Array.isArray(item.board) && item.board.length === 81 && item.difficulty);
@@ -101,6 +111,8 @@ export const useSudokuGame = () => {
   const [rescueCount, setRescueCount] = useState<number>(0);
   const [coachCount, setCoachCount] = useState<number>(0);
   const [isNotesMode, setIsNotesMode] = useState<boolean>(false);
+  const [isDualKeypad, setIsDualKeypadState] = useState<boolean>(() => loadDualKeypadFromStorage());
+  const [isCellArmedForValue, setIsCellArmedForValue] = useState<boolean>(false);
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
   const [activeHighlightNumber, setActiveHighlightNumber] = useState<number | null>(null);
   const [hasUsedPause, setHasUsedPause] = useState<boolean>(false);
@@ -209,6 +221,7 @@ export const useSudokuGame = () => {
     setActiveColMemos(saved.activeColMemos || []);
     setHasUsedPause(false);
     setIsNotesMode(false);
+    setIsCellArmedForValue(false);
     setSelectedCell(null);
     setActiveHighlightNumber(null);
     setStatus('playing');
@@ -228,6 +241,19 @@ export const useSudokuGame = () => {
       }
       return resolved;
     });
+  }, []);
+
+  const handleSetIsDualKeypad = useCallback((enabled: boolean) => {
+    setIsDualKeypadState(enabled);
+    setIsCellArmedForValue(false);
+    if (enabled) {
+      setIsNotesMode(false);
+    }
+    try {
+      localStorage.setItem(SUDOKU_DUAL_KEYPAD_KEY, String(enabled));
+    } catch (e) {
+      console.warn('Konnte Sudoku-Eingabemodus nicht speichern:', e);
+    }
   }, []);
 
   const getRow = (index: number) => Math.floor(index / 9);
@@ -309,6 +335,7 @@ export const useSudokuGame = () => {
     setCoachCount(0);
     setHasUsedPause(false);
     setIsNotesMode(false);
+    setIsCellArmedForValue(false);
     setSelectedCell(null);
     setActiveHighlightNumber(null);
     setActiveRowMemos([]);
@@ -318,6 +345,7 @@ export const useSudokuGame = () => {
   // Pause ist regulär erlaubt (Brett wird im Pause-Modus verdeckt) und führt NICHT mehr zu 'Außer Wertung'
   const pauseGame = useCallback(() => {
     setStatus('paused');
+    setIsCellArmedForValue(false);
     setSelectedCell(null);
     setActiveHighlightNumber(null);
   }, []);
@@ -350,8 +378,9 @@ export const useSudokuGame = () => {
       setBoard(currentBoard);
     }
 
-    if (index === null || selectedCell === index) {
+    if (index === null) {
       setSelectedCell(null);
+      setIsCellArmedForValue(false);
       setActiveHighlightNumber(null);
       return;
     }
@@ -359,7 +388,49 @@ export const useSudokuGame = () => {
     const cell = currentBoard[index];
     if (!cell) return;
 
+    if (isDualKeypad) {
+      // 2-Reihen-Modus (Direkt-Eingabe + automatischer Schutz nach Notiz):
+      // Ausgefüllte Zelle: 1x Tippen = Auswahl für '🗑️ Löschen' + Gelb-Highlight, 2x Tippen = Abwählen
+      if (cell.value !== null) {
+        if (selectedCell === index) {
+          setSelectedCell(null);
+          setIsCellArmedForValue(false);
+          setActiveHighlightNumber(null);
+        } else {
+          setSelectedCell(index);
+          setIsCellArmedForValue(false);
+          setActiveHighlightNumber(cell.value);
+        }
+        return;
+      }
+
+      // Leere Zelle:
+      // 1x Tippen auf neues leeres Feld -> sofort bereit für echte Zahl (oben) ODER Notiz (unten)
+      // Wurde zuvor in genau diesem Feld eine Notiz gesetzt (!isCellArmedForValue), schaltet ein erneuter Tipp auf das Feld die Zahl-Eingabe wieder frei; sonst hebt 2x Tippen die Auswahl auf.
+      if (selectedCell !== index) {
+        setSelectedCell(index);
+        setIsCellArmedForValue(true);
+        setActiveHighlightNumber(null);
+      } else if (!isCellArmedForValue) {
+        setIsCellArmedForValue(true);
+        setActiveHighlightNumber(null);
+      } else {
+        setSelectedCell(null);
+        setIsCellArmedForValue(false);
+        setActiveHighlightNumber(null);
+      }
+      return;
+    }
+
+    if (selectedCell === index) {
+      setSelectedCell(null);
+      setIsCellArmedForValue(false);
+      setActiveHighlightNumber(null);
+      return;
+    }
+
     setSelectedCell(index);
+    setIsCellArmedForValue(false);
 
     // Steht im Feld bereits eine Zahl -> Zahl unten gelb hervorheben (damit Ziffernblock im Nachschau-Modus bleibt,
     // während '🗑️ Löschen' über selectedCell weiterhin möglich ist).
@@ -369,7 +440,50 @@ export const useSudokuGame = () => {
     } else {
       setActiveHighlightNumber(null);
     }
-  }, [board, selectedCell, clearConflicts]);
+  }, [board, selectedCell, isDualKeypad, isCellArmedForValue, clearConflicts]);
+
+  const toggleNote = useCallback((num: number) => {
+    if (status !== 'playing' || selectedCell === null) return;
+
+    const cell = board[selectedCell];
+    if (!cell || cell.isFixed || cell.value !== null) return;
+
+    const currentNotes = cell.notes || [];
+    const currentPairNotes = cell.pairNotes || [];
+    const hasNote = currentNotes.includes(num);
+    const isPair = currentPairNotes.includes(num);
+
+    let newNotes: number[];
+    let newPairNotes: number[];
+
+    if (!hasNote) {
+      // 1. Tipp: Normale graue Notiz setzen
+      newNotes = [...currentNotes, num].sort();
+      newPairNotes = currentPairNotes;
+    } else if (!isPair) {
+      // 2. Tipp: Als Zwillingspaar-Notiz (blau) markieren
+      newNotes = currentNotes;
+      newPairNotes = [...currentPairNotes, num].sort();
+    } else {
+      // 3. Tipp: Notiz + Paar-Markierung wieder löschen
+      newNotes = currentNotes.filter(n => n !== num);
+      newPairNotes = currentPairNotes.filter(n => n !== num);
+    }
+
+    const nextBoard = [...board];
+    nextBoard[selectedCell] = {
+      ...cell,
+      notes: newNotes,
+      pairNotes: newPairNotes,
+      value: null
+    };
+    const evaluated = calculateConflicts(nextBoard, savedGameMode);
+    setBoard(evaluated.newBoard);
+    // Nach einer Notiz schaltet die obere Reihe im 2-Reihen-Modus automatisch zurück auf Gelb-Suche,
+    // während die untere Notiz-Reihe für dieses Feld aktiv bleibt.
+    setIsCellArmedForValue(false);
+    setActiveHighlightNumber(null);
+  }, [status, selectedCell, board, savedGameMode]);
 
   const setNumber = useCallback((num: number) => {
     if (status !== 'playing' || selectedCell === null) return;
@@ -377,51 +491,27 @@ export const useSudokuGame = () => {
     const cell = board[selectedCell];
     if (!cell || cell.isFixed || cell.value !== null) return;
 
+    if (!isDualKeypad && isNotesMode) {
+      toggleNote(num);
+      return;
+    }
+
+    // Im 2-Reihen-Modus schaltet ein Notiz-Tipp isCellArmedForValue auf false (Schutz vor Fehleingabe beim anschließenden Gelb-Suchen)
+    if (isDualKeypad && !isCellArmedForValue) {
+      return;
+    }
+
     let newBoard = [...board];
     let isErrorTriggered = false;
 
-    if (isNotesMode) {
-      const currentNotes = cell.notes || [];
-      const currentPairNotes = cell.pairNotes || [];
-      const hasNote = currentNotes.includes(num);
-      const isPair = currentPairNotes.includes(num);
+    if (cell.value !== num) {
+      newBoard[selectedCell] = { ...cell, value: num, notes: [], pairNotes: [] };
 
-      let newNotes: number[];
-      let newPairNotes: number[];
-
-      if (!hasNote) {
-        // 1. Tipp: Normale graue Notiz setzen
-        newNotes = [...currentNotes, num].sort();
-        newPairNotes = currentPairNotes;
-      } else if (!isPair) {
-        // 2. Tipp: Als Zwillingspaar-Notiz (blau) markieren
-        newNotes = currentNotes;
-        newPairNotes = [...currentPairNotes, num].sort();
-      } else {
-        // 3. Tipp: Notiz + Paar-Markierung wieder löschen
-        newNotes = currentNotes.filter(n => n !== num);
-        newPairNotes = currentPairNotes.filter(n => n !== num);
-      }
-
-      newBoard[selectedCell] = {
-        ...cell,
-        notes: newNotes,
-        pairNotes: newPairNotes,
-        value: null
-      };
       const evaluated = calculateConflicts(newBoard, savedGameMode);
       newBoard = evaluated.newBoard;
-      setActiveHighlightNumber(null);
-    } else {
-      if (cell.value !== num) {
-        newBoard[selectedCell] = { ...cell, value: num, notes: [], pairNotes: [] };
 
-        const evaluated = calculateConflicts(newBoard, savedGameMode);
-        newBoard = evaluated.newBoard;
-
-        if (newBoard[selectedCell].isConflict) {
-          isErrorTriggered = true;
-        }
+      if (newBoard[selectedCell].isConflict) {
+        isErrorTriggered = true;
       }
     }
 
@@ -434,13 +524,11 @@ export const useSudokuGame = () => {
       setErrorCount(e => e + 1);
     }
 
-    if (!isNotesMode) {
-      // selectedCell bleibt auf dem Feld (damit '🗑️ Löschen' aktiv bleibt!),
-      // aber activeHighlightNumber wird auf num (gelb) gesetzt, damit ein Klick auf eine andere Zahl
-      // in der unteren Leiste nur die Gelb-Suche umschaltet und keinen Fehler produziert!
-      setActiveHighlightNumber(num);
-    }
-  }, [status, selectedCell, isNotesMode, board, savedGameMode, checkWinCondition]);
+    // selectedCell bleibt auf dem Feld (damit '🗑️ Löschen' aktiv bleibt!),
+    // Scharfschaltung wird sofort zurückgesetzt und activeHighlightNumber auf num (gelb) gesetzt.
+    setIsCellArmedForValue(false);
+    setActiveHighlightNumber(num);
+  }, [status, selectedCell, isDualKeypad, isCellArmedForValue, isNotesMode, toggleNote, board, savedGameMode, checkWinCondition]);
 
   const clearCell = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
@@ -452,8 +540,9 @@ export const useSudokuGame = () => {
     const evaluated = calculateConflicts(newBoard, savedGameMode);
     
     setBoard(evaluated.newBoard);
+    setIsCellArmedForValue(isDualKeypad);
     setActiveHighlightNumber(null);
-  }, [status, selectedCell, board, savedGameMode]);
+  }, [status, selectedCell, board, savedGameMode, isDualKeypad]);
 
   const useHint = useCallback(() => {
     if (status !== 'playing' || selectedCell === null) return;
@@ -473,6 +562,7 @@ export const useSudokuGame = () => {
     setPenaltySeconds(prev => prev + 600);
     setHintCount(prev => prev + 1);
     
+    setIsCellArmedForValue(false);
     setSelectedCell(null);
     setActiveHighlightNumber(correctValue);
   }, [status, selectedCell, board, savedGameMode, checkWinCondition]);
@@ -522,6 +612,7 @@ export const useSudokuGame = () => {
     const evaluated = calculateConflicts(newBoard, savedGameMode);
     setBoard(evaluated.newBoard);
     checkWinCondition(evaluated.newBoard);
+    setIsCellArmedForValue(false);
     setSelectedCell(cellIndex);
     setActiveHighlightNumber(digit);
   }, [status, board, savedGameMode, checkWinCondition]);
@@ -615,6 +706,7 @@ export const useSudokuGame = () => {
       setPenaltySeconds(prev => prev + (localErrorCount * 180));
       setRescueCount(prev => prev + localErrorCount);
       
+      setIsCellArmedForValue(false);
       setSelectedCell(null);
       setActiveHighlightNumber(null);
     }
@@ -683,6 +775,7 @@ export const useSudokuGame = () => {
     if (hasConflicts) {
       setBoard(clearConflicts(board));
     }
+    setIsCellArmedForValue(false);
     setSelectedCell(null);
     setActiveHighlightNumber(prev => prev === num ? null : num);
   };
@@ -698,6 +791,8 @@ export const useSudokuGame = () => {
     rescueCount,
     coachCount,
     isNotesMode,
+    isDualKeypad,
+    isCellArmedForValue,
     selectedCell,
     activeHighlightNumber,
     completedNumbers,
@@ -715,7 +810,9 @@ export const useSudokuGame = () => {
     clearSavedGame,
     handleSelectCell,
     setIsNotesMode: handleSetIsNotesMode,
+    setIsDualKeypad: handleSetIsDualKeypad,
     setNumber,
+    toggleNote,
     clearCell,
     useHint,
     markCoachUsed,

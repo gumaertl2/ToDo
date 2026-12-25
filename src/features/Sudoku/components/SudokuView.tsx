@@ -1,4 +1,5 @@
 // src/features/Sudoku/components/SudokuView.tsx
+// [2026-12-25] - FEATURE: Umschalter für den optionalen 2-Reihen-Direkt-Notiz-Modus ('isDualKeypad') im Pause-Menü ergänzt und an SudokuBoard/SudokuControls angebunden.
 // [2026-12-15] - FEATURE: Coach-Einsatz (coachCount) an Auswertung, WinScreen & Hall-of-Fame-Sperre angebunden.
 // [2026-12-15] - FEATURE: Interaktiver '🎓 Lern-Coach' im Üben-Modus (7 Lösungsstrategien mit Brett-Markierung, Erklärung & 1-Klick-Übernahme) integriert.
 // [2026-11-06] - FEATURE: 'deleteSudokuScore' an SudokuLeaderboard übergeben, damit jeder Spieler seine eigenen Ranglisten-Einträge löschen kann.
@@ -617,12 +618,49 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
             )}
 
             {game.status === 'paused' && (
-              <div className="absolute inset-0 z-20 bg-slate-900 flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-200">
-                <div className="text-5xl mb-4">⏸️</div>
-                <h2 className="text-2xl font-black mb-2 tracking-wide">Spiel pausiert & gespeichert</h2>
-                <p className="text-xs text-slate-300 mb-6 max-w-xs leading-relaxed">
+              <div className="absolute inset-0 z-20 bg-slate-900 flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-200 overflow-y-auto">
+                <div className="text-4xl sm:text-5xl mb-3">⏸️</div>
+                <h2 className="text-xl sm:text-2xl font-black mb-1.5 tracking-wide">Spiel pausiert & gespeichert</h2>
+                <p className="text-xs text-slate-300 mb-5 max-w-xs leading-relaxed">
                   Dein Spielstand ({getDifficultyLabel(game.difficulty)}) inkl. aller Bleistift-Notizen ist fest auf diesem Gerät gesichert. Du kannst zwischendurch sogar eine andere Stufe spielen!
                 </p>
+
+                {/* Eingabe-Modus Umschalter (1 Reihe vs. 2 Reihen Direkt-Notizen) */}
+                <div className="w-full max-w-xs bg-slate-800/90 border border-slate-700 rounded-2xl p-3 mb-5 text-left">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-2">
+                    ⚙️ Eingabe-Modus
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 bg-slate-900/80 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => game.setIsDualKeypad(false)}
+                      className={`py-2 px-2 rounded-lg text-xs font-bold transition-all ${
+                        !game.isDualKeypad
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      1 Reihe (Standard)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => game.setIsDualKeypad(true)}
+                      className={`py-2 px-2 rounded-lg text-xs font-bold transition-all ${
+                        game.isDualKeypad
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      2 Reihen (Notizen)
+                    </button>
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-400 leading-snug">
+                    {game.isDualKeypad
+                      ? 'Oben echte Zahlen / Gelb-Suche, unten Direkt-Notizen ohne Umschalten. Nach einer Notiz schaltet oben automatisch sicher auf Gelb-Suche.'
+                      : 'Klassisch mit einer Ziffernreihe und Umschalt-Taste für ✏️ Notizen.'}
+                  </p>
+                </div>
+
                 <div className="flex flex-col gap-3 w-full max-w-xs">
                   <button 
                     onClick={game.resumeGame}
@@ -660,6 +698,8 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 onToggleRowMemo={game.toggleRowMemo}
                 onToggleColMemo={game.toggleColMemo}
                 isNotesMode={game.isNotesMode}
+                isDualKeypad={game.isDualKeypad}
+                isCellArmedForValue={game.isCellArmedForValue}
                 coachTargetIndex={
                   gameMode === 'practice' &&
                   coachStep &&
@@ -804,6 +844,7 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 isNotesMode={game.isNotesMode}
                 onToggleNotes={() => game.setIsNotesMode(!game.isNotesMode)}
                 onNumberInput={game.setNumber}
+                onNoteInput={game.toggleNote}
                 onClearCell={game.clearCell}
                 onHint={game.useHint}
                 onRescue={handleRescue}
@@ -812,6 +853,8 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 onToggleHighlight={game.toggleHighlightNumber}
                 hasSelectedCell={game.selectedCell !== null}
                 selectedCellHasValue={game.selectedCell !== null && game.board[game.selectedCell]?.value !== null}
+                isDualKeypad={game.isDualKeypad}
+                isCellArmedForValue={game.isCellArmedForValue}
                 disabled={game.status !== 'playing'}
                 isPracticeMode={gameMode === 'practice'}
                 isCoachActive={Boolean(coachStep)}
