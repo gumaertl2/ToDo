@@ -592,12 +592,33 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 )}
               </div>
 
-              <button 
-                onClick={() => game.status === 'paused' ? game.resumeGame() : game.pauseGame()}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors shadow-sm flex items-center gap-1"
-              >
-                {game.status === 'paused' ? '▶️ Weiter' : '⏸️ Pause'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => game.setIsDualKeypad(!game.isDualKeypad)}
+                  title={
+                    game.isDualKeypad
+                      ? 'Aktuell: 2 Zahlenreihen (Direkt-Notizen) – Klicken für 1 Reihe'
+                      : 'Aktuell: 1 Zahlenreihe – Klicken für 2 Reihen (Direkt-Notizen)'
+                  }
+                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-sm flex items-center gap-1 ${
+                    game.isDualKeypad
+                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  }`}
+                >
+                  <span>✏️</span>
+                  <span className="hidden sm:inline">{game.isDualKeypad ? '2 Reihen' : '1 Reihe'}</span>
+                  <span className="sm:hidden">{game.isDualKeypad ? '2×' : '1×'}</span>
+                </button>
+
+                <button 
+                  onClick={() => game.status === 'paused' ? game.resumeGame() : game.pauseGame()}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors shadow-sm flex items-center gap-1"
+                >
+                  {game.status === 'paused' ? '▶️ Weiter' : '⏸️ Pause'}
+                </button>
+              </div>
             </div>
           </div>
 

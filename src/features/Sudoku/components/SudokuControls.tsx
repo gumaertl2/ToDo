@@ -86,72 +86,80 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
     onNoteInput?.(num);
   };
 
-  const renderToolbar = () => (
-    <div className="flex justify-between gap-1.5 px-1">
-      <button
-        onClick={onClearCell}
-        disabled={disabled || !hasSelectedCell}
-        className="flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 bg-slate-100 rounded-xl active:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        style={{ touchAction: 'manipulation' }}
-      >
-        <span className="text-lg sm:text-xl mb-0.5">🗑️</span>
-        <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Löschen</span>
-      </button>
+  const renderToolbar = (compact = false) => {
+    const btnLayout = compact
+      ? 'flex-1 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1 sm:py-1.5 rounded-xl transition-colors'
+      : 'flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 rounded-xl transition-colors';
+    const iconClass = compact ? 'text-sm sm:text-base leading-none' : 'text-lg sm:text-xl mb-0.5';
+    const labelSize = compact ? 'text-[10px] sm:text-xs font-semibold' : 'text-[10px] sm:text-[11px] font-semibold';
 
-      <button
-        onClick={onRescue}
-        disabled={disabled}
-        className="flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 bg-slate-100 rounded-xl active:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        style={{ touchAction: 'manipulation' }}
-      >
-        <span className="text-lg sm:text-xl mb-0.5">🛟</span>
-        <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Retten</span>
-      </button>
-
-      {!isPracticeMode && (
+    return (
+      <div className="flex justify-between gap-1.5 px-1">
         <button
-          onClick={onHint}
+          onClick={onClearCell}
           disabled={disabled || !hasSelectedCell}
-          className="flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 bg-slate-100 rounded-xl active:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed relative"
+          className={`${btnLayout} bg-slate-100 active:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed`}
           style={{ touchAction: 'manipulation' }}
         >
-          <span className="text-lg sm:text-xl mb-0.5">💡</span>
-          <span className="text-[10px] sm:text-[11px] font-semibold text-slate-600">Tipp (+600s)</span>
-          <div className="absolute top-1 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+          <span className={iconClass}>🗑️</span>
+          <span className={`${labelSize} text-slate-600`}>Löschen</span>
         </button>
-      )}
 
-      {onAskCoach && (
         <button
-          onClick={onAskCoach}
+          onClick={onRescue}
           disabled={disabled}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 rounded-xl transition-colors ${
-            isCoachActive
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'bg-emerald-50 text-emerald-700 border border-emerald-200 active:bg-emerald-100'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`${btnLayout} bg-slate-100 active:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed`}
           style={{ touchAction: 'manipulation' }}
         >
-          <span className="text-lg sm:text-xl mb-0.5">🎓</span>
-          <span className={`text-[10px] sm:text-[11px] font-semibold ${isCoachActive ? 'text-white' : 'text-emerald-700'}`}>Coach</span>
+          <span className={iconClass}>🛟</span>
+          <span className={`${labelSize} text-slate-600`}>Retten</span>
         </button>
-      )}
 
-      {!isDualKeypad && (
-        <button
-          onClick={onToggleNotes}
-          disabled={disabled}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2 rounded-xl transition-colors ${
-            isNotesMode ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 active:bg-slate-200'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
-          style={{ touchAction: 'manipulation' }}
-        >
-          <span className="text-lg sm:text-xl mb-0.5">✏️</span>
-          <span className={`text-[10px] sm:text-[11px] font-semibold ${isNotesMode ? 'text-white' : 'text-slate-600'}`}>Notizen</span>
-        </button>
-      )}
-    </div>
-  );
+        {!isPracticeMode && (
+          <button
+            onClick={onHint}
+            disabled={disabled || !hasSelectedCell}
+            className={`${btnLayout} bg-slate-100 active:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed relative`}
+            style={{ touchAction: 'manipulation' }}
+          >
+            <span className={iconClass}>💡</span>
+            <span className={`${labelSize} text-slate-600`}>Tipp (+600s)</span>
+            <div className="absolute top-1 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+          </button>
+        )}
+
+        {onAskCoach && (
+          <button
+            onClick={onAskCoach}
+            disabled={disabled}
+            className={`${btnLayout} ${
+              isCoachActive
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200 active:bg-emerald-100'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
+            style={{ touchAction: 'manipulation' }}
+          >
+            <span className={iconClass}>🎓</span>
+            <span className={`${labelSize} ${isCoachActive ? 'text-white' : 'text-emerald-700'}`}>Coach</span>
+          </button>
+        )}
+
+        {!isDualKeypad && (
+          <button
+            onClick={onToggleNotes}
+            disabled={disabled}
+            className={`${btnLayout} ${
+              isNotesMode ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 active:bg-slate-200'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
+            style={{ touchAction: 'manipulation' }}
+          >
+            <span className={iconClass}>✏️</span>
+            <span className={`${labelSize} ${isNotesMode ? 'text-white' : 'text-slate-600'}`}>Notizen</span>
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const renderMainDigitRow = () => (
     <div className="grid grid-cols-9 gap-1.5 px-1">
@@ -171,7 +179,7 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
           btnClass = "bg-blue-50 border-2 border-blue-300 text-blue-700 active:bg-blue-100 shadow-sm";
         }
 
-        const heightClass = isDualKeypad ? 'h-11 sm:h-13' : 'h-12 sm:h-14';
+        const heightClass = isDualKeypad ? 'h-10 sm:h-11' : 'h-12 sm:h-14';
 
         return (
           <button
@@ -190,27 +198,15 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
 
   if (isDualKeypad) {
     return (
-      <div className="w-full max-w-md mx-auto mt-2.5 sm:mt-4 flex flex-col gap-2">
-        {/* OBERE REIHE: Direkt unter dem Spiel -> Zahl eintragen oder Gelb-Suche */}
-        <div className="flex flex-col gap-1">
-          <div className="px-1.5 flex items-center justify-between text-[10px] font-semibold">
-            {canPlaceValueInDual ? (
-              <span className="text-slate-700">🔢 Echte Zahl eintragen</span>
-            ) : (
-              <span className="text-slate-500">🔍 Zahlen-Suche (gelb markieren)</span>
-            )}
-          </div>
-          {renderMainDigitRow()}
-        </div>
+      <div className="w-full max-w-md mx-auto mt-1.5 sm:mt-2 flex flex-col gap-1.5">
+        {/* OBERE REIHE: Direkt unter dem Spiel -> Zahl eintragen (grauer Rand) oder Gelb-Suche (gelber Rand) */}
+        {renderMainDigitRow()}
 
-        {/* MITTE: Werkzeuge als räumlicher Sicherheits-Puffer */}
-        {renderToolbar()}
+        {/* MITTE: Kompakte Werkzeuge als räumlicher Sicherheits-Puffer */}
+        {renderToolbar(true)}
 
-        {/* UNTERE REIHE: Reine Direkt-Notizen (1x grau · 2x blau · 3x löschen) */}
+        {/* UNTERE REIHE: Reine Direkt-Notizen + Hinweistext darunter als Abstand zum unteren Bildschirmrand */}
         <div className="flex flex-col gap-1">
-          <div className="px-1.5 flex items-center justify-between text-[10px] font-semibold text-blue-700/80">
-            <span>✏️ Direkt-Notizen (1× grau · 2× blau · 3× weg)</span>
-          </div>
           <div className="grid grid-cols-9 gap-1.5 px-1">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
               const isCompleted = completedNumbers.includes(num);
@@ -232,6 +228,9 @@ export const SudokuControls: React.FC<SudokuControlsProps> = ({
                 </button>
               );
             })}
+          </div>
+          <div className="px-1.5 text-center text-[10px] font-semibold text-blue-700/80">
+            ✏️ Direkt-Notizen (1× grau · 2× blau · 3× weg)
           </div>
         </div>
       </div>
