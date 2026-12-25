@@ -1,4 +1,5 @@
 // src/features/MaxBlock/components/MaxBlockControls.tsx
+// [2026-12-25] - UX & BUGFIX: 1) Doppeltipp-/Dreifachtipp-Erkennung erst bei sauberem touchend (<12px Bewegung) statt touchstart (verhindert Fehl-Drops beim hektischen Schieben). 2) Strikte Achsen-Sperre gegen Daumenbogen-Drops. 3) Konfigurierbare Steuerung (Seiten tauschen, 2x/3x/Aus Tippen, Wischen: Sofort ablegen vs. Nur beschleunigen).
 // [2026-10-24] - UX-FIX: System-Popups (Nachschlagen, Übersetzen, Kopieren, Kontextmenü, Textauswahl-Lupe) auf iPad, iPhone und Android-Touchgeräten durch native non-passive Touch-Listener, WebkitTouchCallout-Sperre und globale Selection-Blockade während des Spiels komplett deaktiviert.
 // [2026-10-23] - BUGFIX: Tippfehler 'Date.Now' zu 'Date.now()' korrigiert, um Build-Fehler zu beheben.
 // [2026-10-23] - TWEAK: Zonenaufteilung auf 1/3 links (Rotation) und 2/3 rechts (Swipe/Doppelklick-Drop) angepasst.
@@ -6,12 +7,57 @@
 // [2026-10-23] - FEATURE: Tastatursteuerung (Pfeiltasten/WASD + Leertaste) für Mac/Desktop hinzugefügt.
 import React, { useRef, useEffect } from 'react';
 
+export type TapHardDropMode = 'off' | 'double' | 'triple';
+
+export interface MaxBlockControlSettings {
+  swapSides: boolean;
+  tapHardDrop: TapHardDropMode;
+  swipeSoftDrop: boolean;
+}
+
+export const DEFAULT_MAXBLOCK_CONTROLS: MaxBlockControlSettings = {
+  swapSides: false,
+  tapHardDrop: 'double',
+  swipeSoftDrop: true,
+};
+
+const MAXBLOCK_CONTROLS_STORAGE_KEY = 'maxBlock_control_settings';
+
+export const loadMaxBlockControlSettings = (): MaxBlockControlSettings => {
+  try {
+    const raw = localStorage.getItem(MAXBLOCK_CONTROLS_STORAGE_KEY);
+    if (!raw) return DEFAULT_MAXBLOCK_CONTROLS;
+    const parsed = JSON.parse(raw) as Partial<MaxBlockControlSettings>;
+    const tapHardDrop: TapHardDropMode =
+      parsed.tapHardDrop === 'off' || parsed.tapHardDrop === 'double' || parsed.tapHardDrop === 'triple'
+        ? parsed.tapHardDrop
+        : DEFAULT_MAXBLOCK_CONTROLS.tapHardDrop;
+    return {
+      swapSides: typeof parsed.swapSides === 'boolean' ? parsed.swapSides : DEFAULT_MAXBLOCK_CONTROLS.swapSides,
+      tapHardDrop,
+      swipeSoftDrop:
+        typeof parsed.swipeSoftDrop === 'boolean' ? parsed.swipeSoftDrop : DEFAULT_MAXBLOCK_CONTROLS.swipeSoftDrop,
+    };
+  } catch {
+    return DEFAULT_MAXBLOCK_CONTROLS;
+  }
+};
+
+export const saveMaxBlockControlSettings = (settings: MaxBlockControlSettings): void => {
+  try {
+    localStorage.setItem(MAXBLOCK_CONTROLS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // localStorage gesperrt/voll ignorieren
+  }
+};
+
 interface MaxBlockControlsProps {
   onRotate: () => void;
   onMoveHorizontal: (direction: -1 | 1) => void;
   onMoveDown: () => void;
   onHardDrop: () => void;
   disabled: boolean;
+  settings?: MaxBlockControlSettings;
 }
 
 export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
@@ -19,28 +65,33 @@ export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
   onMoveHorizontal,
   onMoveDown,
   onHardDrop,
-  disabled
+  disabled,
+  settings = DEFAULT_MAXBLOCK_CONTROLS,
 }) => {
-  const leftZoneRef = useRef<HTMLDivElement>(null);
-  const rightZoneRef = useRef<HTMLDivElement>(null);
+  const rotateZoneRef = useRef<HTMLDivElement>(null);
+  const moveZoneRef = useRef<HTMLDivElement>(null);
 
   const touchState = useRef({
     startX: 0,
     startY: 0,
     lastX: 0,
     lastY: 0,
-    startTime: 0
+    startTime: 0,
+    maxAbsDeltaX: 0,
+    maxAbsDeltaY: 0,
+    hasMovedHorizontally: false,
   });
 
-  const lastRightTapRef = useRef<number>(0);
+  const tapHistoryRef = useRef<{ time: number; x: number; y: number }[]>([]);
 
-  // Aktuelle Callbacks in Refs halten, damit die nativen Touch-Listener (passive: false) nicht ständig neu gebunden werden müssen
+  // Aktuelle Callbacks & Settings in Refs halten, damit die nativen Touch-Listener (passive: false) stabil bleiben
   const callbacksRef = useRef({
     onRotate,
     onMoveHorizontal,
     onMoveDown,
     onHardDrop,
-    disabled
+    disabled,
+    settings,
   });
 
   useEffect(() => {
@@ -49,14 +100,17 @@ export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
       onMoveHorizontal,
       onMoveDown,
       onHardDrop,
-      disabled
+      disabled,
+      settings,
     };
-  }, [onRotate, onMoveHorizontal, onMoveDown, onHardDrop, disabled]);
+  }, [onRotate, onMoveHorizontal, onMoveDown, onHardDrop, disabled, settings]);
 
-  const SWIPE_X_THRESHOLD = 30;
-  const SWIPE_Y_THRESHOLD = 35; 
-  const HARD_DROP_VELOCITY_TIME = 300;
-  const HARD_DROP_DISTANCE = 45;
+  const SWIPE_X_THRESHOLD = 28;
+  const SWIPE_Y_THRESHOLD = 35;
+  const TAP_MAX_MOVEMENT = 12;
+  const TAP_MAX_DURATION = 230;
+  const MULTI_TAP_INTERVAL = 320;
+  const MULTI_TAP_RADIUS = 38;
 
   // Globale Unterdrückung von Textauswahl, Nachschlagen/Übersetzen und Kontextmenüs (iPad, iPhone, Android) während des Spiels
   useEffect(() => {
@@ -99,22 +153,22 @@ export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
 
   // Native non-passive Touch-Listener für iOS/iPadOS/Android (verhindert Long-Press Lupe & "Nachschlagen/Übersetzen" zu 100%)
   useEffect(() => {
-    const leftEl = leftZoneRef.current;
-    const rightEl = rightZoneRef.current;
-    if (!leftEl || !rightEl) return;
+    const rotateEl = rotateZoneRef.current;
+    const moveEl = moveZoneRef.current;
+    if (!rotateEl || !moveEl) return;
 
-    const handleLeftStart = (e: TouchEvent) => {
+    const handleRotateStart = (e: TouchEvent) => {
       if (callbacksRef.current.disabled) return;
       if (e.cancelable) e.preventDefault();
       callbacksRef.current.onRotate();
     };
 
-    const handleLeftMoveOrEnd = (e: TouchEvent) => {
+    const handleRotateMoveOrEnd = (e: TouchEvent) => {
       if (callbacksRef.current.disabled) return;
       if (e.cancelable) e.preventDefault();
     };
 
-    const handleRightStart = (e: TouchEvent) => {
+    const handleMoveStart = (e: TouchEvent) => {
       if (callbacksRef.current.disabled) return;
       if (e.cancelable) e.preventDefault();
 
@@ -126,75 +180,122 @@ export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
         startY: touch.clientY,
         lastX: touch.clientX,
         lastY: touch.clientY,
-        startTime: Date.now()
+        startTime: Date.now(),
+        maxAbsDeltaX: 0,
+        maxAbsDeltaY: 0,
+        hasMovedHorizontally: false,
       };
-
-      const now = Date.now();
-      const DOUBLE_TAP_DELAY = 300;
-
-      if (now - lastRightTapRef.current < DOUBLE_TAP_DELAY) {
-        callbacksRef.current.onHardDrop();
-        lastRightTapRef.current = 0;
-      } else {
-        lastRightTapRef.current = now;
-      }
     };
 
-    const handleRightMove = (e: TouchEvent) => {
+    const handleMoveMove = (e: TouchEvent) => {
       if (callbacksRef.current.disabled) return;
       if (e.cancelable) e.preventDefault();
 
       const touch = e.touches[0];
       if (!touch) return;
 
+      const absFromStartX = Math.abs(touch.clientX - touchState.current.startX);
+      const absFromStartY = Math.abs(touch.clientY - touchState.current.startY);
+      if (absFromStartX > touchState.current.maxAbsDeltaX) {
+        touchState.current.maxAbsDeltaX = absFromStartX;
+      }
+      if (absFromStartY > touchState.current.maxAbsDeltaY) {
+        touchState.current.maxAbsDeltaY = absFromStartY;
+      }
+
+      // Sobald gewischt wird, darf diese Berührung niemals als Tipp für 2x/3x-Hard-Drop gezählt werden
+      if (absFromStartX >= TAP_MAX_MOVEMENT || absFromStartY >= TAP_MAX_MOVEMENT) {
+        tapHistoryRef.current = [];
+      }
+
       const deltaX = touch.clientX - touchState.current.lastX;
       const deltaY = touch.clientY - touchState.current.lastY;
 
-      if (deltaX > SWIPE_X_THRESHOLD) {
-        callbacksRef.current.onMoveHorizontal(1);
+      // Horizontales Schieben hat Vorrang; Y-Anker wird mitgezogen, damit ein natürlicher Daumenbogen nicht als Runterziehen zählt
+      if (Math.abs(deltaX) > SWIPE_X_THRESHOLD && Math.abs(deltaX) >= Math.abs(deltaY) * 0.7) {
+        callbacksRef.current.onMoveHorizontal(deltaX > 0 ? 1 : -1);
         touchState.current.lastX = touch.clientX;
-      } else if (deltaX < -SWIPE_X_THRESHOLD) {
-        callbacksRef.current.onMoveHorizontal(-1);
-        touchState.current.lastX = touch.clientX;
+        touchState.current.lastY = touch.clientY;
+        touchState.current.hasMovedHorizontally = true;
+        return;
       }
 
-      if (deltaY > SWIPE_Y_THRESHOLD) {
+      // Kontrolliertes Beschleunigen nach unten (Soft-Drop) nur wenn aktiviert & klar vertikale Bewegung
+      if (
+        callbacksRef.current.settings.swipeSoftDrop &&
+        deltaY > SWIPE_Y_THRESHOLD &&
+        deltaY > Math.abs(deltaX) * 1.3
+      ) {
         callbacksRef.current.onMoveDown();
         touchState.current.lastY = touch.clientY;
       }
     };
 
-    const handleRightEnd = (e: TouchEvent) => {
+    const handleMoveEnd = (e: TouchEvent) => {
       if (callbacksRef.current.disabled) return;
       if (e.cancelable) e.preventDefault();
 
       const touch = e.changedTouches[0];
       if (!touch) return;
 
-      const totalDeltaY = touch.clientY - touchState.current.startY;
-      const totalTime = Date.now() - touchState.current.startTime;
+      const now = Date.now();
+      const totalTime = now - touchState.current.startTime;
+      const { tapHardDrop } = callbacksRef.current.settings;
 
-      if (totalDeltaY > HARD_DROP_DISTANCE && totalTime < HARD_DROP_VELOCITY_TIME) {
-        callbacksRef.current.onHardDrop();
+      // Sauberer kurzer Tipp ohne Wischen -> für 2x / 3x Tippen auswerten
+      const isCleanTap =
+        touchState.current.maxAbsDeltaX < TAP_MAX_MOVEMENT &&
+        touchState.current.maxAbsDeltaY < TAP_MAX_MOVEMENT &&
+        totalTime < TAP_MAX_DURATION;
+
+      if (isCleanTap) {
+        if (tapHardDrop === 'off') {
+          tapHistoryRef.current = [];
+          return;
+        }
+
+        const requiredTaps = tapHardDrop === 'triple' ? 3 : 2;
+        const prevTaps = tapHistoryRef.current;
+        const lastTap = prevTaps[prevTaps.length - 1];
+
+        if (
+          lastTap &&
+          now - lastTap.time < MULTI_TAP_INTERVAL &&
+          Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < MULTI_TAP_RADIUS
+        ) {
+          const updatedTaps = [...prevTaps, { time: now, x: touch.clientX, y: touch.clientY }];
+          if (updatedTaps.length >= requiredTaps) {
+            callbacksRef.current.onHardDrop();
+            tapHistoryRef.current = [];
+          } else {
+            tapHistoryRef.current = updatedTaps;
+          }
+        } else {
+          tapHistoryRef.current = [{ time: now, x: touch.clientX, y: touch.clientY }];
+        }
+        return;
       }
+
+      // Kein Tipp -> Tipp-Historie leeren
+      tapHistoryRef.current = [];
     };
 
-    leftEl.addEventListener('touchstart', handleLeftStart, { passive: false });
-    leftEl.addEventListener('touchmove', handleLeftMoveOrEnd, { passive: false });
-    leftEl.addEventListener('touchend', handleLeftMoveOrEnd, { passive: false });
+    rotateEl.addEventListener('touchstart', handleRotateStart, { passive: false });
+    rotateEl.addEventListener('touchmove', handleRotateMoveOrEnd, { passive: false });
+    rotateEl.addEventListener('touchend', handleRotateMoveOrEnd, { passive: false });
 
-    rightEl.addEventListener('touchstart', handleRightStart, { passive: false });
-    rightEl.addEventListener('touchmove', handleRightMove, { passive: false });
-    rightEl.addEventListener('touchend', handleRightEnd, { passive: false });
+    moveEl.addEventListener('touchstart', handleMoveStart, { passive: false });
+    moveEl.addEventListener('touchmove', handleMoveMove, { passive: false });
+    moveEl.addEventListener('touchend', handleMoveEnd, { passive: false });
 
     return () => {
-      leftEl.removeEventListener('touchstart', handleLeftStart);
-      leftEl.removeEventListener('touchmove', handleLeftMoveOrEnd);
-      leftEl.removeEventListener('touchend', handleLeftMoveOrEnd);
+      rotateEl.removeEventListener('touchstart', handleRotateStart);
+      rotateEl.removeEventListener('touchmove', handleRotateMoveOrEnd);
+      rotateEl.removeEventListener('touchend', handleRotateMoveOrEnd);
 
-      rightEl.removeEventListener('touchstart', handleRightStart);
-      rightEl.removeEventListener('touchmove', handleRightMove);
-      rightEl.removeEventListener('touchend', handleRightEnd);
+      moveEl.removeEventListener('touchstart', handleMoveStart);
+      moveEl.removeEventListener('touchmove', handleMoveMove);
+      moveEl.removeEventListener('touchend', handleMoveEnd);
     };
   }, []);
 
@@ -250,20 +351,20 @@ export const MaxBlockControls: React.FC<MaxBlockControlsProps> = ({
 
   return (
     <div 
-      className="absolute inset-0 z-20 flex touch-none select-none" 
+      className={`absolute inset-0 z-20 flex ${settings.swapSides ? 'flex-row-reverse' : 'flex-row'} touch-none select-none`}
       style={touchLockStyle}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Linke Zone (1/3 des Bildschirms): Exklusiv für Rotation */}
+      {/* Dreh-Zone (1/3 des Bildschirms): Exklusiv für Rotation */}
       <div 
-        ref={leftZoneRef}
+        ref={rotateZoneRef}
         className="w-1/3 h-full select-none"
         style={touchLockStyle}
       />
       
-      {/* Rechte Zone (2/3 des Bildschirms): Für Bewegung, Wisch-Drops und Hard Drop per Doppelklick */}
+      {/* Bewegungs-Zone (2/3 des Bildschirms): Für Schieben, Beschleunigen & optionalen Hard-Drop */}
       <div 
-        ref={rightZoneRef}
+        ref={moveZoneRef}
         className="w-2/3 h-full select-none"
         style={touchLockStyle}
       />

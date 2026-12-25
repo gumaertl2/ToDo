@@ -1,4 +1,5 @@
 // src/features/MaxBlock/components/MaxBlockView.tsx
+// [2026-12-25] - UX-FEATURE: Konfigurierbare Touch-Steuerung (⚙️ Steuerung in Lobby & Pause-Menü: Seiten tauschen, 2x/3x/Aus Tippen, Nach unten wischen: Sofort ablegen vs. Nur beschleunigen, localStorage-persistiert).
 // [2026-10-25] - UX-FIX (iPadOS 26 vs. iPhone): 36px Top-Spacer ('hidden sm:block sm:h-9') ausschließlich ab Tablet-Größe (sm:) über die Kopfzeile gesetzt. Auf dem iPad rutscht die Kopfzeile damit komplett unter den 36px-Milchglas-Streifen der 🔴🟡🟢-Fensterampel (100% scharf), während auf dem iPhone (<640px) kein einziger Pixel für das Spielfeld verloren geht.
 // [2026-10-25] - UX-FIX (iPadOS 26): Schwarze Lobby-Kopfzeile als statischen Block (shrink-0) vor den Scroll-Container (overflow-y-auto) gezogen.
 // [2026-10-24] - UX-FEATURE: Pause-Button (⏸️/▶️ inkl. Pause-Overlay ohne Ausschluss von der Hall of Fame) für Rangliste & Üben sowie explizite Speicher-Auswahl ('In die Hall of Fame' vs. 'Nur lokal speichern') am Spielende integriert.
@@ -14,7 +15,12 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../../services/firebase';
 import { useMaxBlockGame } from '../hooks/useMaxBlockGame';
 import { MaxBlockBoard } from './MaxBlockBoard';
-import { MaxBlockControls } from './MaxBlockControls';
+import {
+  MaxBlockControls,
+  loadMaxBlockControlSettings,
+  saveMaxBlockControlSettings,
+} from './MaxBlockControls';
+import type { MaxBlockControlSettings, TapHardDropMode } from './MaxBlockControls';
 import { MaxBlockLeaderboard } from './MaxBlockLeaderboard';
 import { BLOCKS } from '../utils/blocks';
 import type { BlockType } from '../utils/blocks';
@@ -37,6 +43,18 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
   const [hasSaved, setHasSaved] = useState(false);
   const [localBest, setLocalBest] = useState<number>(0);
   const [sessionTitle, setSessionTitle] = useState<string>('Pausen-Spiele: Erste Runde');
+  const [controlSettings, setControlSettings] = useState<MaxBlockControlSettings>(() =>
+    loadMaxBlockControlSettings()
+  );
+  const [showControlSettings, setShowControlSettings] = useState<boolean>(false);
+
+  const updateControlSettings = (patch: Partial<MaxBlockControlSettings>) => {
+    setControlSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveMaxBlockControlSettings(next);
+      return next;
+    });
+  };
   
   const game = useMaxBlockGame();
   
@@ -217,6 +235,110 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
     );
   };
 
+  const renderControlSettingsPanel = (dark: boolean) => {
+    const boxCls = dark
+      ? 'bg-slate-900 border-slate-700 text-slate-200'
+      : 'bg-slate-50 border-slate-200 text-slate-700';
+    const trackCls = dark ? 'bg-slate-800' : 'bg-slate-200/80';
+    const activeBtnCls = dark
+      ? 'bg-purple-600 text-white shadow-sm'
+      : 'bg-white text-slate-900 shadow-sm border border-slate-200/60';
+    const idleBtnCls = dark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800';
+    const labelCls = dark ? 'text-slate-300' : 'text-slate-600';
+
+    return (
+      <div className={`rounded-xl border p-2.5 text-left space-y-2.5 ${boxCls}`}>
+        <div>
+          <div className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${labelCls}`}>
+            1. Zonen (Drehen / Schieben)
+          </div>
+          <div className={`flex p-0.5 rounded-lg gap-1 ${trackCls}`}>
+            <button
+              type="button"
+              onClick={() => updateControlSettings({ swapSides: false })}
+              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-all ${
+                !controlSettings.swapSides ? activeBtnCls : idleBtnCls
+              }`}
+            >
+              Links Drehen · Rechts Schieben
+            </button>
+            <button
+              type="button"
+              onClick={() => updateControlSettings({ swapSides: true })}
+              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-all ${
+                controlSettings.swapSides ? activeBtnCls : idleBtnCls
+              }`}
+            >
+              Links Schieben · Rechts Drehen
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${labelCls}`}>
+            2. Sofort ablegen per Tippen
+          </div>
+          <div className={`flex p-0.5 rounded-lg gap-1 ${trackCls}`}>
+            {(
+              [
+                { id: 'off', label: 'Aus' },
+                { id: 'double', label: '2× Tippen' },
+                { id: 'triple', label: '3× Tippen' },
+              ] as { id: TapHardDropMode; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateControlSettings({ tapHardDrop: opt.id })}
+                className={`flex-1 py-1.5 text-[11px] font-semibold rounded-md transition-all ${
+                  controlSettings.tapHardDrop === opt.id ? activeBtnCls : idleBtnCls
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${labelCls}`}>
+            3. Fallen beschleunigen (Runterziehen)
+          </div>
+          <div className={`flex p-0.5 rounded-lg gap-1 ${trackCls}`}>
+            <button
+              type="button"
+              onClick={() => updateControlSettings({ swipeSoftDrop: true })}
+              className={`flex-1 py-1.5 text-[11px] font-semibold rounded-md transition-all ${
+                controlSettings.swipeSoftDrop ? activeBtnCls : idleBtnCls
+              }`}
+            >
+              An
+            </button>
+            <button
+              type="button"
+              onClick={() => updateControlSettings({ swipeSoftDrop: false })}
+              className={`flex-1 py-1.5 text-[11px] font-semibold rounded-md transition-all ${
+                !controlSettings.swipeSoftDrop ? activeBtnCls : idleBtnCls
+              }`}
+            >
+              Aus
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const rotateSideLabel = controlSettings.swapSides ? 'Rechts' : 'Links';
+  const moveSideLabel = controlSettings.swapSides ? 'Links' : 'Rechts';
+  const tapDropLabel =
+    controlSettings.tapHardDrop === 'off'
+      ? ''
+      : controlSettings.tapHardDrop === 'triple'
+        ? `, 3× Tippen ${moveSideLabel} (Sofort ablegen)`
+        : `, 2× Tippen ${moveSideLabel} (Sofort ablegen)`;
+  const swipeDownLabel = controlSettings.swipeSoftDrop ? 'Schieben / Beschleunigen' : 'Nur Schieben';
+
   return (
     <div className="fixed inset-0 h-[100dvh] z-[9999] flex flex-col bg-slate-100 overflow-hidden isolate">
       {view === 'lobby' && (
@@ -256,7 +378,22 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
 
               {/* Config Box extrem komprimiert */}
               <div className="bg-white p-3 sm:p-4 rounded-2xl shadow-sm mb-3 border border-slate-200">
-                <h2 className="text-base font-bold text-slate-800 mb-3 text-center">Neues Spiel</h2>
+                <div className="relative flex items-center justify-center mb-3">
+                  <h2 className="text-base font-bold text-slate-800 text-center">Neues Spiel</h2>
+                  <button
+                    type="button"
+                    onClick={() => setShowControlSettings((prev) => !prev)}
+                    className={`absolute right-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      showControlSettings
+                        ? 'bg-purple-600 text-white border-purple-700'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    ⚙️ Steuerung
+                  </button>
+                </div>
+
+                {showControlSettings && <div className="mb-3">{renderControlSettingsPanel(false)}</div>}
                 
                 <div className="flex bg-slate-100 p-1 rounded-xl mb-3">
                   <button
@@ -338,8 +475,8 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
 
               {/* Steuerung ultradezent als Footer-Text ohne Riesen-Box */}
               <div className="mt-4 text-[10px] text-slate-400 text-center leading-relaxed mb-6">
-                <strong>Steuerung Touch:</strong> Links tippen (Drehen), Rechts wischen (Bewegen/Drop), Doppeltipp Rechts (Hard-Drop).<br/>
-                <strong>Desktop:</strong> Pfeiltasten/WASD (Bewegen/Drehen), Leertaste (Hard-Drop), P (Pause).
+                <strong>Steuerung Touch:</strong> {rotateSideLabel} tippen (Drehen), {moveSideLabel} wischen ({swipeDownLabel}){tapDropLabel}.<br/>
+                <strong>Desktop:</strong> Pfeiltasten/WASD (Bewegen/Drehen), Leertaste (Sofort ablegen), P (Pause).
               </div>
             </div>
           </div>
@@ -404,12 +541,22 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
 
           <div className="flex-1 min-h-0 relative flex flex-col items-center justify-center p-2 overflow-hidden bg-slate-950">
             {game.status === 'paused' && (
-              <div className="absolute inset-0 z-30 bg-slate-950/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-white text-center animate-in fade-in duration-200">
-                <div className="text-5xl mb-4">⏸️</div>
-                <h2 className="text-2xl font-black mb-2 tracking-wide">Spiel pausiert</h2>
-                <p className="text-xs text-slate-400 mb-6 max-w-xs">
+              <div className="absolute inset-0 z-30 bg-slate-950/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 text-white text-center animate-in fade-in duration-200 overflow-y-auto">
+                <div className="text-4xl sm:text-5xl mb-3">⏸️</div>
+                <h2 className="text-2xl font-black mb-1.5 tracking-wide">Spiel pausiert</h2>
+                <p className="text-xs text-slate-400 mb-4 max-w-xs">
                   Kurze Verschnaufpause – dein Lauf zählt weiterhin regulär für die Hall of Fame!
                 </p>
+                <div className="w-full max-w-xs mb-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowControlSettings((prev) => !prev)}
+                    className="mb-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition-colors"
+                  >
+                    ⚙️ Steuerung anpassen {showControlSettings ? '▴' : '▾'}
+                  </button>
+                  {showControlSettings && renderControlSettingsPanel(true)}
+                </div>
                 <button
                   onClick={game.resumeGame}
                   className="px-8 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl shadow-lg text-base active:scale-95 transition-transform"
@@ -486,6 +633,7 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
                 onMoveDown={game.moveDown}
                 onHardDrop={game.hardDrop}
                 disabled={game.status !== 'playing'}
+                settings={controlSettings}
               />
             </div>
           </div>
