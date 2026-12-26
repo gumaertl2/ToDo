@@ -26,6 +26,12 @@ import { BLOCKS } from '../utils/blocks';
 import type { BlockType } from '../utils/blocks';
 import { useClubStore } from '../../../store/useClubStore';
 import { evaluateMaxBlockScore } from '../utils/maxBlockScoreEvaluator';
+import {
+  acknowledgeArcadeRankSnapshot,
+  loadArcadeRankAlarmMode,
+  saveArcadeRankAlarmMode,
+} from '../../../core/utils/arcadeRankAlarm';
+import type { ArcadeRankAlarmMode } from '../../../core/utils/arcadeRankAlarm';
 
 interface MaxBlockViewProps {
   onClose: () => void;
@@ -59,10 +65,34 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
   const game = useMaxBlockGame();
   
   const user = useClubStore(state => state.user);
+  const sudokuScores = useClubStore(state => state.sudokuScores || []);
   const maxBlockScores = useClubStore(state => state.maxBlockScores || []);
+  const arcadeScoresLoaded = useClubStore(state => Boolean(state.arcadeScoresLoaded));
   const saveMaxBlockScore = useClubStore(state => state.saveMaxBlockScore);
   const deleteMaxBlockScore = useClubStore(state => state.deleteMaxBlockScore);
   const fetchMaxBlockScores = useClubStore(state => state.fetchMaxBlockScores);
+
+  const [rankAlarmMode, setRankAlarmMode] = useState<ArcadeRankAlarmMode>(() =>
+    loadArcadeRankAlarmMode(user?.id)
+  );
+
+  useEffect(() => {
+    setRankAlarmMode(loadArcadeRankAlarmMode(user?.id));
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (view === 'lobby' && user?.id && arcadeScoresLoaded) {
+      acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+    }
+  }, [view, user?.id, arcadeScoresLoaded, sudokuScores, maxBlockScores]);
+
+  const handleChangeRankAlarmMode = (nextMode: ArcadeRankAlarmMode) => {
+    setRankAlarmMode(nextMode);
+    saveArcadeRankAlarmMode(nextMode, user?.id);
+    if (user?.id && arcadeScoresLoaded) {
+      acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -473,6 +503,43 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
               </div>
 
               <MaxBlockLeaderboard currentUserId={user?.id} onDeleteScore={deleteMaxBlockScore} />
+
+              {user?.id && (
+                <div className="w-full mt-4 bg-white border border-slate-200 rounded-2xl p-3 shadow-xs">
+                  <div className="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
+                    <span>🔔 Rang-Alarm auf Startseite</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
+                    {(
+                      [
+                        { id: 'off', label: 'Aus' },
+                        { id: 'podium', label: 'Podium (1–3)' },
+                        { id: 'top10', label: 'Top 10' },
+                      ] as { id: ArcadeRankAlarmMode; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleChangeRankAlarmMode(opt.id)}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all ${
+                          rankAlarmMode === opt.id
+                            ? 'bg-white text-blue-700 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-slate-400 leading-snug">
+                    {rankAlarmMode === 'off'
+                      ? 'Ausgeschaltet – keine Spiel-Hinweise auf dem Startbildschirm.'
+                      : rankAlarmMode === 'podium'
+                      ? 'Zeigt auf der Startseite einen kurzen Hinweis, wenn dein Platz 1–3 überholt wird.'
+                      : 'Zeigt auf der Startseite einen kurzen Hinweis, sobald dein Bestplatz in den Top 10 abrutscht.'}
+                  </p>
+                </div>
+              )}
 
               {/* Steuerung ultradezent als Footer-Text ohne Riesen-Box */}
               <div className="mt-4 text-[10px] text-slate-400 text-center leading-relaxed mb-6">

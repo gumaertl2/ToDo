@@ -1,4 +1,5 @@
 // src/features/MaxBlock/components/MaxBlockLeaderboard.tsx
+// [2026-12-26] - UX-IMPROVEMENT: Hall of Fame startet für Spieler ohne eigenen Eintrag standardmäßig eingeklappt (Anti-Abschreckung für Einsteiger).
 // [2026-12-26] - FEATURE: Hall of Fame begrenzt auf max. 3 Bestwerte pro Spieler + Umschalter auf '👤 Meine Top 10' inkl. Löschen eigener Einträge ('🗑️').
 // [2026-10-23] - REFACTOR: Light Theme adaptiert (100% identisch zur Sudoku Hall of Fame), kompakteres Layout und Du-Highlighting.
 // [2026-10-23] - FEATURE: Leaderboard (Hall of Fame) für MaxBlock. Sortiert nach Score > Level > Lines.
@@ -15,6 +16,7 @@ const MAX_PERSONAL_SCORES = 10;
 
 export const MaxBlockLeaderboard: React.FC<MaxBlockLeaderboardProps> = ({ currentUserId, onDeleteScore }) => {
   const [boardMode, setBoardMode] = useState<'club' | 'personal'>('club');
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
   const maxBlockScores = useClubStore(state => state.maxBlockScores || []);
 
   // Sortierung: 1. Score (absteigend), 2. Level (absteigend), 3. Lines (absteigend), 4. Datum (aufsteigend)
@@ -41,6 +43,8 @@ export const MaxBlockLeaderboard: React.FC<MaxBlockLeaderboardProps> = ({ curren
   const myTop10 = currentUserId
     ? sortedScores.filter((s) => s.userId === currentUserId).slice(0, MAX_PERSONAL_SCORES)
     : [];
+  const hasOwnEntries = myTop10.length > 0;
+  const isExpanded = manualExpanded !== null ? manualExpanded : hasOwnEntries;
 
   const activeList = boardMode === 'club' ? top10 : myTop10;
 
@@ -53,14 +57,41 @@ export const MaxBlockLeaderboard: React.FC<MaxBlockLeaderboardProps> = ({ curren
     return <span className="text-slate-500 font-semibold text-base">{index + 1}.</span>;
   };
 
+  if (!isExpanded) {
+    return (
+      <div className="w-full">
+        <button
+          type="button"
+          onClick={() => setManualExpanded(true)}
+          className="w-full bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between text-xs sm:text-sm font-bold text-slate-700 transition-colors cursor-pointer"
+        >
+          <span>🏆 Hall of Fame</span>
+          <span className="text-xs font-semibold text-blue-600">
+            {top10.length > 0 ? `${top10.length} Einträge anzeigen ▾` : 'Anzeigen ▾'}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full bg-slate-50 rounded-2xl p-4 shadow-inner border border-slate-100">
-      <h3 className="text-base font-bold text-slate-800 text-center mb-1 flex items-center justify-center gap-2">
-        <span>{boardMode === 'club' ? '🏆 Hall of Fame' : '👤 Meine Top 10'}</span>
-        {boardMode === 'club' && (
-          <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full uppercase tracking-wider">Top {top10.length || 10}</span>
-        )}
-      </h3>
+      <div className="relative flex items-center justify-center mb-1">
+        <h3 className="text-base font-bold text-slate-800 text-center flex items-center justify-center gap-2">
+          <span>{boardMode === 'club' ? '🏆 Hall of Fame' : '👤 Meine Top 10'}</span>
+          {boardMode === 'club' && (
+            <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full uppercase tracking-wider">Top {top10.length || 10}</span>
+          )}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setManualExpanded(false)}
+          className="absolute right-0 text-[11px] font-semibold text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg transition-colors"
+          title="Hall of Fame einklappen"
+        >
+          Ausblenden ▴
+        </button>
+      </div>
       <p className="text-[11px] text-slate-400 text-center mb-3">
         {boardMode === 'club'
           ? 'Max. 3 Bestwerte pro Spieler in der Vereins-Top-10'

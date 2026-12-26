@@ -282,8 +282,8 @@ Für ein blitzschnelles, platzsparendes Arbeiten am Desktop wurden Power-Feature
 
 ### 12. Vereins-Arcade (Pausen-Spiele: Sudoku & MaxBlock)
 Ein integriertes, 100 % offline-fähiges Gamification-Modul für Sitzungspausen, Auswärtsfahrten und Wartezeiten in der Sporthalle:
-* **Versteckter Easter-Egg-Zugang & Öffentliche Gast-Route (`/pause`):**
-  * *Für eingeloggte Nutzer:* Doppelklick auf das „PapaToDo“-Logo in der Desktop-Sidebar oder Doppelklick auf das Home-Icon (`Start`) in der mobilen Navigation öffnet das Arcade-Overlay (`AppLayout.tsx`).
+* **Direkt-Einstieg & Öffentliche Gast-Route (`/pause`):**
+  * *Für eingeloggte Nutzer:* Direkter `🎮 Spiele`-Button oben rechts auf dem Startbildschirm (`WelcomeDashboard.tsx`) sowie Doppelklick auf das „PapaToDo“-Logo in der Desktop-Sidebar oder das Home-Icon (`Start`) in der mobilen Navigation (`AppLayout.tsx`). Für Einsteiger ohne eigenen Eintrag startet die Hall of Fame dezent eingeklappt; Wettkampf-Spieler können optional einen 3-stufigen **Rang-Alarm auf der Startseite** (`Aus | Podium 1–3 | Top 10`, `arcadeRankAlarm.ts`) einschalten.
   * *Für Gäste ohne Login:* Doppelklick auf das PapaToDo-Logo auf der Login-Maske (`LoginView.tsx`) öffnet die öffentliche Route `/pause` außerhalb des `AuthGuard`. Fehlende Firestore-Berechtigungen im Gast-Modus werden per Poka-Yoke sanft abgefangen, sodass Gäste jederzeit lokal und offline spielen können.
   * *Live-Turniertitel:* Über das Firestore-Dokument `settings/arcade` (`sudokuTitle`) können Admins den Turniernamen in der Kopfzeile live für alle Teilnehmer anpassen.
 * **Spiel 1: Vereins-Sudoku (`src/features/Sudoku/`):**

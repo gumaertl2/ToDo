@@ -15,6 +15,7 @@ import { DataProcessor } from '../../services/DataProcessor';
 export interface ArcadeSlice {
   sudokuScores: ArcadeScore[];
   maxBlockScores: ArcadeScore[];
+  arcadeScoresLoaded: boolean;
   unsubArcade: (() => void) | null;
   
   fetchSudokuScores: () => Promise<void>;
@@ -100,11 +101,13 @@ export const createArcadeSlice: StateCreator<
 > = (set, get) => ({
   sudokuScores: [],
   maxBlockScores: [],
+  arcadeScoresLoaded: false,
   unsubArcade: null,
 
   fetchSudokuScores: async () => {
     // CHIRURGISCHER EINGRIFF: Quoten-Falle geschlossen!
     if (get().unsubArcade) return;
+    set({ arcadeScoresLoaded: false });
 
     // Ein einziger Listener lädt nur aktive Scores (isArchived == false) und verteilt sie clientseitig.
     // Das spart Firebase-Reads (archivierte Alt-Saisons werden gar nicht erst geladen).
@@ -127,7 +130,7 @@ export const createArcadeSlice: StateCreator<
         }
       });
       
-      set({ sudokuScores: sScores, maxBlockScores: mScores });
+      set({ sudokuScores: sScores, maxBlockScores: mScores, arcadeScoresLoaded: true });
     }, (error) => {
       console.error("Fehler beim Laden der Arcade-Scores:", error);
     });

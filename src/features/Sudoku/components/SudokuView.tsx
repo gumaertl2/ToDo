@@ -27,9 +27,17 @@ import { findNextLearningStep } from '../utils/sudokuCoach';
 import type { SudokuCoachStep } from '../utils/sudokuCoach';
 import { useClubStore } from '../../../store/useClubStore';
 import { MaxBlockView } from '../../MaxBlock/components/MaxBlockView';
+import {
+  acknowledgeArcadeRankSnapshot,
+  loadArcadeRankAlarmMode,
+  saveArcadeRankAlarmMode,
+} from '../../../core/utils/arcadeRankAlarm';
+import type { ArcadeRankAlarmMode } from '../../../core/utils/arcadeRankAlarm';
 
 interface SudokuViewProps {
   onClose: () => void;
+  initialGame?: 'SUDOKU' | 'MAXBLOCK';
+  initialDifficulty?: SudokuDifficulty;
 }
 
 const getDifficultyLabel = (diff: SudokuDifficulty): string => {
@@ -39,10 +47,14 @@ const getDifficultyLabel = (diff: SudokuDifficulty): string => {
   return 'Experte';
 };
 
-export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
+export const SudokuView: React.FC<SudokuViewProps> = ({
+  onClose,
+  initialGame = 'SUDOKU',
+  initialDifficulty = 'medium',
+}) => {
   const [view, setView] = useState<'lobby' | 'playing'>('lobby');
-  const [showMaxBlock, setShowMaxBlock] = useState(false);
-  const [lobbyDifficulty, setLobbyDifficulty] = useState<SudokuDifficulty>('medium');
+  const [showMaxBlock, setShowMaxBlock] = useState(initialGame === 'MAXBLOCK');
+  const [lobbyDifficulty, setLobbyDifficulty] = useState<SudokuDifficulty>(initialDifficulty);
   const [gameMode, setGameMode] = useState<'ranked' | 'practice'>('ranked');
   const [showPracticeTime, setShowPracticeTime] = useState<boolean>(false);
   const [sessionTitle, setSessionTitle] = useState<string>('Pausen-Spiele: Erste Runde');
@@ -58,10 +70,35 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
   const user = clubStore.user;
   const roleProfiles = clubStore.roleProfiles || [];
   const sudokuScores = clubStore.sudokuScores || [];
+  const maxBlockScores = clubStore.maxBlockScores || [];
+  const arcadeScoresLoaded = Boolean(clubStore.arcadeScoresLoaded);
   const saveSudokuScore = clubStore.saveSudokuScore || (async () => {});
   const deleteSudokuScore = clubStore.deleteSudokuScore || (async () => {});
   const resetSudokuSeason = clubStore.resetSudokuSeason || (async () => {});
   const fetchSudokuScores = clubStore.fetchSudokuScores || (async () => {});
+
+  const [rankAlarmMode, setRankAlarmMode] = useState<ArcadeRankAlarmMode>(() =>
+    loadArcadeRankAlarmMode(user?.id)
+  );
+
+  useEffect(() => {
+    setRankAlarmMode(loadArcadeRankAlarmMode(user?.id));
+  }, [user?.id, showMaxBlock]);
+
+  // Beim Besuch der Spiele-Lobby wird der aktuelle Rang-Stand als gesehen quittiert
+  useEffect(() => {
+    if (view === 'lobby' && user?.id && arcadeScoresLoaded) {
+      acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+    }
+  }, [view, user?.id, arcadeScoresLoaded, sudokuScores, maxBlockScores]);
+
+  const handleChangeRankAlarmMode = (nextMode: ArcadeRankAlarmMode) => {
+    setRankAlarmMode(nextMode);
+    saveArcadeRankAlarmMode(nextMode, user?.id);
+    if (user?.id && arcadeScoresLoaded) {
+      acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+    }
+  };
 
   const game = useSudokuGame();
 
@@ -537,6 +574,43 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
                 onResetSeason={resetSudokuSeason}
                 onDeleteScore={deleteSudokuScore}
               />
+
+              {user?.id && (
+                <div className="w-full max-w-md mx-auto mt-4 mb-4 bg-white border border-slate-200 rounded-2xl p-3 shadow-xs">
+                  <div className="text-xs font-bold text-slate-700 mb-2 flex items-center justify-between">
+                    <span>🔔 Rang-Alarm auf Startseite</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
+                    {(
+                      [
+                        { id: 'off', label: 'Aus' },
+                        { id: 'podium', label: 'Podium (1–3)' },
+                        { id: 'top10', label: 'Top 10' },
+                      ] as { id: ArcadeRankAlarmMode; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleChangeRankAlarmMode(opt.id)}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all ${
+                          rankAlarmMode === opt.id
+                            ? 'bg-white text-blue-700 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-slate-400 leading-snug">
+                    {rankAlarmMode === 'off'
+                      ? 'Ausgeschaltet – keine Spiel-Hinweise auf dem Startbildschirm.'
+                      : rankAlarmMode === 'podium'
+                      ? 'Zeigt auf der Startseite einen kurzen Hinweis, wenn dein Platz 1–3 überholt wird.'
+                      : 'Zeigt auf der Startseite einen kurzen Hinweis, sobald dein Bestplatz in den Top 10 abrutscht.'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

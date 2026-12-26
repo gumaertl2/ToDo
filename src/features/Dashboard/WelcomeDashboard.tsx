@@ -13,9 +13,9 @@
 // [2026-10-09] - FEATURE: Logistik-Engine im Dashboard ergänzt. Das Dashboard scannt nun alle MatchLineup-Schattenakten und blendet zugewiesene Fahrer/Betreuer-Dienste vollautomatisch unter "Meine Dienste" als Action-Card ein.
 // [2026-06-11] - ARCHITEKTUR-UPGRADE: WelcomeDashboard zur Kommandozentrale ausgebaut. "Nächste Sitzungen" und WhatsApp-Erinnerungen integriert. 
 // src/features/Dashboard/WelcomeDashboard.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageCircle, LayoutGrid, CalendarClock, SlidersHorizontal, Layers, CheckCircle2, Pin } from 'lucide-react';
+import { MessageCircle, LayoutGrid, CalendarClock, SlidersHorizontal, Layers, CheckCircle2, Pin, Gamepad2, Trophy, X } from 'lucide-react';
 import { useClubStore } from '../../store/useClubStore';
 import { ItemFormModal } from '../Shared/ItemFormModal';
 import { DaysStepperInput } from '../Shared/DaysStepperInput';
@@ -39,10 +39,74 @@ import {
   undismissBulletinId,
 } from './utils/bulletinService';
 import type { BulletinItem } from './utils/bulletinService';
+import { SudokuView } from '../Sudoku/components/SudokuView';
+import type { SudokuDifficulty } from '../Sudoku/hooks/useSudokuGame';
+import {
+  acknowledgeArcadeRankSnapshot,
+  evaluateAndSyncArcadeRankAlerts,
+  loadArcadeRankAlarmMode,
+} from '../../core/utils/arcadeRankAlarm';
+import type { ArcadeRankAlarmMode, ArcadeRankDropAlert } from '../../core/utils/arcadeRankAlarm';
 
 export const WelcomeDashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { user, helpers, roleProfiles, calendarEvents, saveAgendaItem, fetchTasks, events } = useClubStore();
+  const {
+    user,
+    helpers,
+    roleProfiles,
+    calendarEvents,
+    saveAgendaItem,
+    fetchTasks,
+    events,
+    sudokuScores,
+    maxBlockScores,
+    arcadeScoresLoaded,
+    fetchSudokuScores,
+  } = useClubStore();
+
+  const [arcadeLaunch, setArcadeLaunch] = useState<{
+    open: boolean;
+    initialGame?: 'SUDOKU' | 'MAXBLOCK';
+    initialDifficulty?: SudokuDifficulty;
+  }>({ open: false });
+  const [rankAlarmMode, setRankAlarmMode] = useState<ArcadeRankAlarmMode>(() =>
+    loadArcadeRankAlarmMode(user?.id)
+  );
+  const [rankAlertAckTick, setRankAlertAckTick] = useState(0);
+
+  useEffect(() => {
+    setRankAlarmMode(loadArcadeRankAlarmMode(user?.id));
+  }, [user?.id, arcadeLaunch.open]);
+
+  // Quoten-Schutz: Arcade-Scores auf dem Startbildschirm NUR laden, wenn der Nutzer den Rang-Alarm aktiv eingeschaltet hat!
+  useEffect(() => {
+    if (user?.id && rankAlarmMode !== 'off') {
+      fetchSudokuScores().catch(() => {});
+    }
+  }, [user?.id, rankAlarmMode, fetchSudokuScores]);
+
+  const rankAlerts = useMemo<ArcadeRankDropAlert[]>(() => {
+    if (!user?.id || rankAlarmMode === 'off' || !arcadeScoresLoaded) return [];
+    return evaluateAndSyncArcadeRankAlerts(user.id, rankAlarmMode, sudokuScores, maxBlockScores);
+  }, [user?.id, rankAlarmMode, arcadeScoresLoaded, sudokuScores, maxBlockScores, rankAlertAckTick]);
+
+  const handleDismissRankAlerts = () => {
+    if (!user?.id) return;
+    acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+    setRankAlertAckTick((t) => t + 1);
+  };
+
+  const handleCounterRankAlert = (alertItem: ArcadeRankDropAlert) => {
+    if (user?.id) {
+      acknowledgeArcadeRankSnapshot(user.id, sudokuScores, maxBlockScores);
+      setRankAlertAckTick((t) => t + 1);
+    }
+    setArcadeLaunch({
+      open: true,
+      initialGame: alertItem.game,
+      initialDifficulty: alertItem.difficulty,
+    });
+  };
 
   const [bulletinItems, setBulletinItems] = useState<BulletinItem[]>([]);
   const [dismissedBulletinIds, setDismissedBulletinIds] = useState<string[]>(() => getDismissedBulletinIds());
@@ -317,6 +381,15 @@ export const WelcomeDashboard: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">Hallo {user?.name.split(' ')[0] || 'Gast'}! 👋</h1>
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setArcadeLaunch({ open: true })}
+                title="Pausen-Spiele (Sudoku & MaxBlock) öffnen"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-gray-700 hover:text-blue-700 border border-gray-200 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Spiele</span>
+              </button>
               {dismissedActiveBulletinCount > 0 && (
                 <button
                   type="button"
@@ -406,6 +479,49 @@ export const WelcomeDashboard: React.FC = () => {
               </>
             )}
           </p>
+
+          {rankAlerts.length > 0 && (
+            <div className="mt-3 flex flex-col gap-1.5">
+              {rankAlerts.map((alertItem) => {
+                const rankChangeText =
+                  alertItem.currentRank !== null
+                    ? `Platz ${alertItem.previousRank} → jetzt Platz ${alertItem.currentRank}`
+                    : `von Platz ${alertItem.previousRank} aus den Top 10 verdrängt`;
+                const headline = alertItem.overtakenByName
+                  ? `${alertItem.overtakenByName} hat dich bei ${alertItem.disciplineLabel} überholt (${rankChangeText})`
+                  : `Rangwechsel bei ${alertItem.disciplineLabel} (${rankChangeText})`;
+
+                return (
+                  <div
+                    key={alertItem.discipline}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-blue-950 shadow-2xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Trophy className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span className="font-medium truncate">{headline}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCounterRankAlert(alertItem)}
+                        className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                      >
+                        Kontern
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDismissRankAlerts}
+                        title="Hinweis ausblenden"
+                        className="p-1 rounded-lg text-blue-400 hover:text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Schwarzes Brett (befristete Vereins-Infos & App-Neuigkeiten) */}
@@ -568,6 +684,13 @@ export const WelcomeDashboard: React.FC = () => {
             setIsItemModalOpen(false);
             setEditingItem(null);
           }}
+        />
+      )}
+      {arcadeLaunch.open && (
+        <SudokuView
+          initialGame={arcadeLaunch.initialGame}
+          initialDifficulty={arcadeLaunch.initialDifficulty}
+          onClose={() => setArcadeLaunch({ open: false })}
         />
       )}
     </div>

@@ -1,11 +1,12 @@
 // src/features/Sudoku/components/SudokuLeaderboard.tsx
+// [2026-12-26] - UX-IMPROVEMENT: Hall of Fame startet für Spieler ohne eigenen Eintrag in der gewählten Stufe standardmäßig eingeklappt (Anti-Abschreckung für Einsteiger).
 // [2026-12-26] - FEATURE: Hall of Fame begrenzt auf max. 3 Bestwerte pro Spieler + Umschalter auf '👤 Meine Top 10' für die eigenen 10 besten Läufe je Schwierigkeitsgrad.
 // [2026-11-06] - FEATURE: Eigenen Ranglisten-Eintrag löschen ('🗑️'-Button ausschließlich für isMe mit Sicherheitsabfrage).
 // [2026-10-24] - FEATURE: 2-Klassen-Wertung ('Ohne Hilfe schlägt immer Mit Hilfe') sowie transparente Anzeige von Datum, ✨ Fehlerfrei oder ❌/🛟/💡-Badges in der Hall of Fame implementiert.
 // [2026-10-24] - FEATURE: Schwierigkeitsstufe 'expert' (Experte) in den Hall-of-Fame-Tabs und beim Admin-Saison-Reset ergänzt.
 // [2026-10-22] - FIX: Import von SudokuDifficulty auf 'type' umgestellt, um Vite SyntaxError beim Build zu beheben.
 // [2026-10-22] - FEATURE: SudokuLeaderboard UI. Zeigt die Top 10 Rangliste pro Schwierigkeitsgrad, den Sticky-Rank für den aktuellen Nutzer und den geschützten Admin-Saison-Reset.
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { SudokuDifficulty } from '../hooks/useSudokuGame';
 
 export interface LeaderboardEntry {
@@ -52,6 +53,11 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
   onDeleteScore
 }) => {
   const [boardMode, setBoardMode] = useState<'club' | 'personal'>('club');
+  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setManualExpanded(null);
+  }, [difficulty]);
 
   // 2-Klassen-Sortierung:
   // 1. Läufe OHNE Hilfe (hintCount=0 & rescueCount=0) stehen IMMER vor Läufen MIT Hilfe.
@@ -87,6 +93,8 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
   const myRankIndex = clubEligibleScores.findIndex(s => s.userId === currentUserId);
   const myBestScore = myRankIndex !== -1 ? clubEligibleScores[myRankIndex] : null;
   const isNotInTop10 = myRankIndex >= 10;
+  const hasOwnEntries = myTop10.length > 0;
+  const isExpanded = manualExpanded !== null ? manualExpanded : hasOwnEntries;
 
   const difficultyLabel =
     difficulty === 'easy'
@@ -186,11 +194,38 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
     );
   };
 
+  if (!isExpanded) {
+    return (
+      <div className="w-full max-w-md mx-auto mt-4">
+        <button
+          type="button"
+          onClick={() => setManualExpanded(true)}
+          className="w-full bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between text-xs sm:text-sm font-bold text-slate-700 transition-colors cursor-pointer"
+        >
+          <span>🏆 Hall of Fame ({difficultyLabel})</span>
+          <span className="text-xs font-semibold text-blue-600">
+            {top10.length > 0 ? `${top10.length} Einträge anzeigen ▾` : 'Anzeigen ▾'}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-md mx-auto mt-6 bg-slate-50 rounded-2xl p-4 shadow-inner">
-      <h3 className="text-lg font-bold text-slate-800 text-center mb-1">
-        {boardMode === 'club' ? '🏆 Hall of Fame' : '👤 Meine Top 10'}
-      </h3>
+      <div className="relative flex items-center justify-center mb-1">
+        <h3 className="text-lg font-bold text-slate-800 text-center">
+          {boardMode === 'club' ? '🏆 Hall of Fame' : '👤 Meine Top 10'}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setManualExpanded(false)}
+          className="absolute right-0 text-[11px] font-semibold text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg transition-colors"
+          title="Hall of Fame einklappen"
+        >
+          Ausblenden ▴
+        </button>
+      </div>
       <p className="text-[11px] text-slate-400 text-center mb-3">
         {boardMode === 'club'
           ? 'Max. 3 Bestwerte je Spieler · Ohne Hilfe (✨ / ❌) vor Mit Hilfe (🛟 / 💡)'
