@@ -1,10 +1,11 @@
 // src/features/Sudoku/components/SudokuLeaderboard.tsx
+// [2026-12-26] - FEATURE: Hall of Fame begrenzt auf max. 3 Bestwerte pro Spieler + Umschalter auf '👤 Meine Top 10' für die eigenen 10 besten Läufe je Schwierigkeitsgrad.
 // [2026-11-06] - FEATURE: Eigenen Ranglisten-Eintrag löschen ('🗑️'-Button ausschließlich für isMe mit Sicherheitsabfrage).
 // [2026-10-24] - FEATURE: 2-Klassen-Wertung ('Ohne Hilfe schlägt immer Mit Hilfe') sowie transparente Anzeige von Datum, ✨ Fehlerfrei oder ❌/🛟/💡-Badges in der Hall of Fame implementiert.
 // [2026-10-24] - FEATURE: Schwierigkeitsstufe 'expert' (Experte) in den Hall-of-Fame-Tabs und beim Admin-Saison-Reset ergänzt.
 // [2026-10-22] - FIX: Import von SudokuDifficulty auf 'type' umgestellt, um Vite SyntaxError beim Build zu beheben.
 // [2026-10-22] - FEATURE: SudokuLeaderboard UI. Zeigt die Top 10 Rangliste pro Schwierigkeitsgrad, den Sticky-Rank für den aktuellen Nutzer und den geschützten Admin-Saison-Reset.
-import React from 'react';
+import React, { useState } from 'react';
 import type { SudokuDifficulty } from '../hooks/useSudokuGame';
 
 export interface LeaderboardEntry {
@@ -38,6 +39,9 @@ const hasUsedHelp = (entry: LeaderboardEntry): boolean => {
   return (entry.hintCount ?? 0) > 0 || (entry.rescueCount ?? 0) > 0;
 };
 
+const MAX_HOF_PER_PLAYER = 3;
+const MAX_PERSONAL_SCORES = 10;
+
 export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
   scores,
   currentUserId,
@@ -47,6 +51,8 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
   onResetSeason,
   onDeleteScore
 }) => {
+  const [boardMode, setBoardMode] = useState<'club' | 'personal'>('club');
+
   // 2-Klassen-Sortierung:
   // 1. Läufe OHNE Hilfe (hintCount=0 & rescueCount=0) stehen IMMER vor Läufen MIT Hilfe.
   // 2. Innerhalb derselben Klasse entscheidet die schnellste Zeit (inkl. Strafsekunden).
@@ -54,13 +60,32 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
     const aHelp = hasUsedHelp(a);
     const bHelp = hasUsedHelp(b);
     if (aHelp !== bHelp) return aHelp ? 1 : -1;
-    return a.timeInSeconds - b.timeInSeconds;
+    const diff = a.timeInSeconds - b.timeInSeconds;
+    if (diff !== 0) return diff;
+    return (a.date || 0) - (b.date || 0);
   });
-  const top10 = sortedScores.slice(0, 10);
+
+  // Vereins-Hall-of-Fame: Max. 3 beste Ergebnisse pro Spieler zulassen
+  const countsByUser: Record<string, number> = {};
+  const clubEligibleScores = sortedScores.filter((entry) => {
+    const key = entry.userId || entry.userName;
+    const count = countsByUser[key] || 0;
+    if (count >= MAX_HOF_PER_PLAYER) return false;
+    countsByUser[key] = count + 1;
+    return true;
+  });
+
+  const top10 = clubEligibleScores.slice(0, 10);
+  const top10Ids = new Set(top10.map((s) => s.id));
+
+  // Persönliche Top 10 des eingeloggten Spielers
+  const myTop10 = currentUserId
+    ? sortedScores.filter((s) => s.userId === currentUserId).slice(0, MAX_PERSONAL_SCORES)
+    : [];
   
-  // Finde den Rang des aktuellen Nutzers (bestes Ergebnis)
-  const myRankIndex = sortedScores.findIndex(s => s.userId === currentUserId);
-  const myBestScore = myRankIndex !== -1 ? sortedScores[myRankIndex] : null;
+  // Finde den Vereins-Rang des aktuellen Nutzers (bestes Ergebnis in der 3er-gedeckelten Vereinsliste)
+  const myRankIndex = clubEligibleScores.findIndex(s => s.userId === currentUserId);
+  const myBestScore = myRankIndex !== -1 ? clubEligibleScores[myRankIndex] : null;
   const isNotInTop10 = myRankIndex >= 10;
 
   const difficultyLabel =
@@ -72,15 +97,18 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
       ? 'Schwer'
       : 'Experte';
 
-  const renderRank = (index: number) => {
-    if (index === 0) return '🥇';
-    if (index === 1) return '🥈';
-    if (index === 2) return '🥉';
+  const renderRank = (index: number, isPersonalMode = false) => {
+    if (!isPersonalMode) {
+      if (index === 0) return '🥇';
+      if (index === 1) return '🥈';
+      if (index === 2) return '🥉';
+    }
     return <span className="text-slate-500 font-semibold">{index + 1}.</span>;
   };
 
-  const renderRow = (entry: LeaderboardEntry, index: number, isSticky = false) => {
+  const renderRow = (entry: LeaderboardEntry, index: number, isSticky = false, isPersonalMode = false) => {
     const isMe = Boolean(currentUserId && entry.userId === currentUserId);
+    const isInClubTop10 = top10Ids.has(entry.id);
     const errors = entry.errorCount ?? 0;
     const hints = entry.hintCount ?? 0;
     const rescues = entry.rescueCount ?? 0;
@@ -93,10 +121,16 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
         className={`flex items-center justify-between p-3 rounded-lg ${isMe ? 'bg-blue-50 border border-blue-200' : 'bg-white border border-slate-100'}`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 text-center text-lg shrink-0">{renderRank(index)}</div>
+          <div className="w-8 text-center text-lg shrink-0">{renderRank(index, isPersonalMode)}</div>
           <div className="flex flex-col min-w-0">
-            <div className={`font-medium leading-tight truncate ${isMe ? 'text-blue-800' : 'text-slate-700'}`}>
-              {entry.userName} {isMe && <span className="text-xs text-blue-500 ml-1">(Du)</span>}
+            <div className={`font-medium leading-tight truncate flex items-center gap-1.5 ${isMe ? 'text-blue-800' : 'text-slate-700'}`}>
+              <span className="truncate">{entry.userName}</span>
+              {isMe && !isPersonalMode && <span className="text-xs text-blue-500 shrink-0">(Du)</span>}
+              {isPersonalMode && isInClubTop10 && (
+                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full shrink-0">
+                  🏆 Hall of Fame
+                </span>
+              )}
             </div>
             {entry.date && (
               <div className="text-[10px] text-slate-400 mt-0.5">
@@ -154,10 +188,41 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
 
   return (
     <div className="w-full max-w-md mx-auto mt-6 bg-slate-50 rounded-2xl p-4 shadow-inner">
-      <h3 className="text-lg font-bold text-slate-800 text-center mb-1">🏆 Hall of Fame</h3>
-      <p className="text-[11px] text-slate-400 text-center mb-4">
-        Ohne Hilfe (✨ / ❌) schlägt immer Läufe mit Hilfe (🛟 / 💡)
+      <h3 className="text-lg font-bold text-slate-800 text-center mb-1">
+        {boardMode === 'club' ? '🏆 Hall of Fame' : '👤 Meine Top 10'}
+      </h3>
+      <p className="text-[11px] text-slate-400 text-center mb-3">
+        {boardMode === 'club'
+          ? 'Max. 3 Bestwerte je Spieler · Ohne Hilfe (✨ / ❌) vor Mit Hilfe (🛟 / 💡)'
+          : `Deine ${MAX_PERSONAL_SCORES} besten Läufe in Stufe "${difficultyLabel}"`}
       </p>
+
+      {currentUserId && (
+        <div className="flex bg-slate-200/80 p-1 rounded-xl mb-3 gap-1">
+          <button
+            type="button"
+            onClick={() => setBoardMode('club')}
+            className={`flex-1 text-xs font-bold py-1.5 rounded-lg transition-all ${
+              boardMode === 'club'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            🏆 Vereins-Top 10
+          </button>
+          <button
+            type="button"
+            onClick={() => setBoardMode('personal')}
+            className={`flex-1 text-xs font-bold py-1.5 rounded-lg transition-all ${
+              boardMode === 'personal'
+                ? 'bg-white text-blue-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            👤 Meine Top 10 ({myTop10.length})
+          </button>
+        </div>
+      )}
       
       {/* TABS für Schwierigkeitsgrade */}
       <div className="flex bg-slate-200 p-1 rounded-xl mb-4 gap-1">
@@ -181,25 +246,39 @@ export const SudokuLeaderboard: React.FC<SudokuLeaderboardProps> = ({
         ))}
       </div>
 
-      {/* TOP 10 LISTE */}
-      <div className="flex flex-col gap-2 mb-2">
-        {top10.length === 0 ? (
-          <div className="text-center py-8 text-slate-400 text-sm">
-            Noch keine Rekorde in dieser Kategorie.<br/>Sei der Erste!
-          </div>
-        ) : (
-          top10.map((score, idx) => renderRow(score, idx))
-        )}
-      </div>
-
-      {/* STICKY RANK (Falls nicht in den Top 10) */}
-      {isNotInTop10 && myBestScore && (
+      {/* LISTE: Vereins-Top 10 vs. Meine Top 10 */}
+      {boardMode === 'club' ? (
         <>
-          <div className="flex items-center justify-center my-2 text-slate-300">
-            <span className="text-xl">⋮</span>
+          <div className="flex flex-col gap-2 mb-2">
+            {top10.length === 0 ? (
+              <div className="text-center py-8 text-slate-400 text-sm">
+                Noch keine Rekorde in dieser Kategorie.<br/>Sei der Erste!
+              </div>
+            ) : (
+              top10.map((score, idx) => renderRow(score, idx, false, false))
+            )}
           </div>
-          {renderRow(myBestScore, myRankIndex, true)}
+
+          {/* STICKY RANK (Falls nicht in den Top 10) */}
+          {isNotInTop10 && myBestScore && (
+            <>
+              <div className="flex items-center justify-center my-2 text-slate-300">
+                <span className="text-xl">⋮</span>
+              </div>
+              {renderRow(myBestScore, myRankIndex, true, false)}
+            </>
+          )}
         </>
+      ) : (
+        <div className="flex flex-col gap-2 mb-2">
+          {myTop10.length === 0 ? (
+            <div className="text-center py-8 text-slate-400 text-sm">
+              Du hast in „{difficultyLabel}“ noch keine gewerteten Läufe gespeichert.
+            </div>
+          ) : (
+            myTop10.map((score, idx) => renderRow(score, idx, false, true))
+          )}
+        </div>
       )}
 
       {/* ADMIN BEREICH */}

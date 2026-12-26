@@ -1,4 +1,5 @@
 // src/store/slices/createArcadeSlice.ts
+// [2026-12-26] - FEATURE: Top-10-Speicherlimit pro Spieler & Kategorie (automatisches Pruning ab Platz 11), Listener-Filter auf 'isArchived == false' sowie 'deleteMaxBlockScore' ergänzt.
 // [2026-11-06] - FEATURE: 'deleteSudokuScore' ergänzt, damit jeder Spieler ausschließlich seine eigenen Ranglisten-Einträge (score.userId === user.id) löschen kann.
 // [2026-10-24] - FEATURE: saveSudokuScore um optionale Statistik-Felder (errorCount, hintCount, rescueCount) für die 2-Klassen-Wertung in der Hall of Fame erweitert.
 // [2026-10-24] - DSGVO-FIX: Zentrale Alias-Auflösung in saveSudokuScore, saveMaxBlockScore und im Listener implementiert, damit in der öffentlichen Hall of Fame garantiert nur der Vereins-Alias (oder Vorname) statt des vollen Nachnamens gespeichert und angezeigt wird.
@@ -7,7 +8,7 @@
 import type { StateCreator } from 'zustand';
 import type { StoreState } from '../useClubStore';
 import type { ArcadeScore } from '../../core/types/models';
-import { collection, onSnapshot, writeBatch, doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, writeBatch, doc, deleteDoc, updateDoc, query, where } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { DataProcessor } from '../../services/DataProcessor';
 
@@ -32,9 +33,48 @@ export interface ArcadeSlice {
   saveMaxBlockScore: (scoreData: { userId: string; userName: string; score: number; level: number; lines: number; date: number }) => Promise<void>;
   
   deleteSudokuScore: (scoreId: string) => Promise<void>;
+  deleteMaxBlockScore: (scoreId: string) => Promise<void>;
   resetSudokuSeason: (difficulty: 'easy' | 'medium' | 'hard' | 'expert') => Promise<void>;
   resetMaxBlockSeason: () => Promise<void>;
 }
+
+const MAX_PERSONAL_SCORES = 10;
+
+const hasSudokuHelp = (s: ArcadeScore): boolean =>
+  (s.hintCount ?? 0) > 0 || (s.rescueCount ?? 0) > 0;
+
+const compareSudokuScores = (a: ArcadeScore, b: ArcadeScore): number => {
+  const aHelp = hasSudokuHelp(a);
+  const bHelp = hasSudokuHelp(b);
+  if (aHelp !== bHelp) return aHelp ? 1 : -1;
+  const timeDiff = (a.timeInSeconds ?? 0) - (b.timeInSeconds ?? 0);
+  if (timeDiff !== 0) return timeDiff;
+  return (a.date || 0) - (b.date || 0);
+};
+
+const compareMaxBlockScores = (a: ArcadeScore, b: ArcadeScore): number => {
+  if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+  if ((b.level || 0) !== (a.level || 0)) return (b.level || 0) - (a.level || 0);
+  if ((b.lines || 0) !== (a.lines || 0)) return (b.lines || 0) - (a.lines || 0);
+  return (a.date || 0) - (b.date || 0);
+};
+
+const removeOwnScoreFromFirestore = async (scoreId: string, userId: string): Promise<void> => {
+  const docRef = doc(db, 'arcade_scores', scoreId);
+  try {
+    await deleteDoc(docRef);
+  } catch {
+    try {
+      await updateDoc(docRef, {
+        isArchived: true,
+        archivedAt: Date.now(),
+        archivedBy: userId,
+      });
+    } catch (fallbackErr) {
+      console.error('Fehler beim Bereinigen eines eigenen Arcade-Scores:', fallbackErr);
+    }
+  }
+};
 
 const resolveSafeAlias = (state: StoreState, userId: string, rawUserName: string): string => {
   const currentUser = state.user;
@@ -66,9 +106,13 @@ export const createArcadeSlice: StateCreator<
     // CHIRURGISCHER EINGRIFF: Quoten-Falle geschlossen!
     if (get().unsubArcade) return;
 
-    // Ein einziger Listener lädt alle Scores und verteilt sie clientseitig in die jeweiligen Arrays.
-    // Das spart Firebase-Reads und macht komplexe Composite-Indizes überflüssig.
-    const unsub = onSnapshot(collection(db, 'arcade_scores'), (snap) => {
+    // Ein einziger Listener lädt nur aktive Scores (isArchived == false) und verteilt sie clientseitig.
+    // Das spart Firebase-Reads (archivierte Alt-Saisons werden gar nicht erst geladen).
+    const activeScoresQuery = query(
+      collection(db, 'arcade_scores'),
+      where('isArchived', '==', false)
+    );
+    const unsub = onSnapshot(activeScoresQuery, (snap) => {
       const state = get();
       const sScores: ArcadeScore[] = [];
       const mScores: ArcadeScore[] = [];
@@ -109,14 +153,34 @@ export const createArcadeSlice: StateCreator<
       ...scoreData,
       userName: safeAlias
     };
+
+    // Persönliches Top-10-Limit je Spieler & Schwierigkeitsstufe prüfen
+    const myCategoryScores = state.sudokuScores.filter(
+      (s) => !s.isArchived && s.difficulty === scoreData.difficulty && s.userId === scoreData.userId
+    );
+    const rankedOwn = [...myCategoryScores, newScore].sort(compareSudokuScores);
+    const keepOwn = rankedOwn.slice(0, MAX_PERSONAL_SCORES);
+    const excessOwn = rankedOwn.slice(MAX_PERSONAL_SCORES);
+
+    // Ist der neue Lauf schlechter als die eigenen Top 10 -> gar nicht erst in Firestore schreiben!
+    if (!keepOwn.some((s) => s.id === newId)) {
+      return;
+    }
+
+    const excessIds = new Set(excessOwn.map((s) => s.id));
     
-    // Optimistic UI Update: Sofort in die Liste aufnehmen für Offline-Feeling
+    // Optimistic UI Update: Sofort in die Liste aufnehmen & eigene Überhänge (> Top 10) entfernen
     set((prev) => ({
-      sudokuScores: [...prev.sudokuScores, newScore]
+      sudokuScores: [...prev.sudokuScores.filter((s) => !excessIds.has(s.id)), newScore]
     }));
 
     try {
       await DataProcessor.saveDocument<ArcadeScore>('arcade_scores', newId, newScore, false);
+      if (excessOwn.length > 0) {
+        await Promise.all(
+          excessOwn.map((oldScore) => removeOwnScoreFromFirestore(oldScore.id, scoreData.userId))
+        );
+      }
     } catch (error) {
       console.error("Fehler beim Speichern des Sudoku-Scores:", error);
     }
@@ -135,14 +199,34 @@ export const createArcadeSlice: StateCreator<
       ...scoreData,
       userName: safeAlias
     };
+
+    // Persönliches Top-10-Limit je Spieler für MaxBlock prüfen
+    const myScores = state.maxBlockScores.filter(
+      (s) => !s.isArchived && s.userId === scoreData.userId
+    );
+    const rankedOwn = [...myScores, newScore].sort(compareMaxBlockScores);
+    const keepOwn = rankedOwn.slice(0, MAX_PERSONAL_SCORES);
+    const excessOwn = rankedOwn.slice(MAX_PERSONAL_SCORES);
+
+    // Ist der neue Score schlechter als die eigenen Top 10 -> kein Firestore-Write!
+    if (!keepOwn.some((s) => s.id === newId)) {
+      return;
+    }
+
+    const excessIds = new Set(excessOwn.map((s) => s.id));
     
     // Optimistic UI Update
     set((prev) => ({
-      maxBlockScores: [...prev.maxBlockScores, newScore]
+      maxBlockScores: [...prev.maxBlockScores.filter((s) => !excessIds.has(s.id)), newScore]
     }));
 
     try {
       await DataProcessor.saveDocument<ArcadeScore>('arcade_scores', newId, newScore, false);
+      if (excessOwn.length > 0) {
+        await Promise.all(
+          excessOwn.map((oldScore) => removeOwnScoreFromFirestore(oldScore.id, scoreData.userId))
+        );
+      }
     } catch (error) {
       console.error("Fehler beim Speichern des MaxBlock-Scores:", error);
     }
@@ -161,21 +245,22 @@ export const createArcadeSlice: StateCreator<
       sudokuScores: state.sudokuScores.filter(s => s.id !== scoreId)
     }));
 
-    const docRef = doc(db, 'arcade_scores', scoreId);
-    try {
-      await deleteDoc(docRef);
-    } catch (error) {
-      // Fallback (falls Firestore-Regeln nur Soft-Delete erlauben): als archiviert markieren
-      try {
-        await updateDoc(docRef, {
-          isArchived: true,
-          archivedAt: Date.now(),
-          archivedBy: user.id
-        });
-      } catch (fallbackErr) {
-        console.error("Fehler beim Löschen des eigenen Sudoku-Scores:", fallbackErr);
-      }
-    }
+    await removeOwnScoreFromFirestore(scoreId, user.id);
+  },
+
+  deleteMaxBlockScore: async (scoreId) => {
+    const { user, maxBlockScores } = get();
+    if (!user?.id) return;
+
+    const targetScore = maxBlockScores.find(s => s.id === scoreId);
+    // Strikte Prüfung: Jeder Nutzer darf ausschließlich seine eigenen Einträge löschen!
+    if (!targetScore || targetScore.userId !== user.id) return;
+
+    set((state) => ({
+      maxBlockScores: state.maxBlockScores.filter(s => s.id !== scoreId)
+    }));
+
+    await removeOwnScoreFromFirestore(scoreId, user.id);
   },
 
   resetSudokuSeason: async (difficulty) => {

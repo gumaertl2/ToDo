@@ -110,7 +110,8 @@ export const SudokuView: React.FC<SudokuViewProps> = ({ onClose }) => {
           sudokuScores,
           game.hintCount,
           game.rescueCount,
-          game.coachCount
+          game.coachCount,
+          user?.id
         );
         setEvaluation(result);
 

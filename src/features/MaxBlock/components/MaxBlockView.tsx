@@ -61,6 +61,7 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
   const user = useClubStore(state => state.user);
   const maxBlockScores = useClubStore(state => state.maxBlockScores || []);
   const saveMaxBlockScore = useClubStore(state => state.saveMaxBlockScore);
+  const deleteMaxBlockScore = useClubStore(state => state.deleteMaxBlockScore);
   const fetchMaxBlockScores = useClubStore(state => state.fetchMaxBlockScores);
 
   useEffect(() => {
@@ -215,10 +216,10 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
 
   const evalResult = useMemo(() => {
     if (game.status === 'gameover') {
-      return evaluateMaxBlockScore(game.score, game.level, game.lines, maxBlockScores);
+      return evaluateMaxBlockScore(game.score, game.level, game.lines, maxBlockScores, user?.id);
     }
     return null;
-  }, [game.status, game.score, game.level, game.lines, maxBlockScores]);
+  }, [game.status, game.score, game.level, game.lines, maxBlockScores, user?.id]);
 
   const renderMiniBlock = (type: BlockType) => {
     const shape = BLOCKS[type].shape;
@@ -471,7 +472,7 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
                 </button>
               </div>
 
-              <MaxBlockLeaderboard currentUserId={user?.id} />
+              <MaxBlockLeaderboard currentUserId={user?.id} onDeleteScore={deleteMaxBlockScore} />
 
               {/* Steuerung ultradezent als Footer-Text ohne Riesen-Box */}
               <div className="mt-4 text-[10px] text-slate-400 text-center leading-relaxed mb-6">
@@ -597,7 +598,8 @@ export const MaxBlockView: React.FC<MaxBlockViewProps> = ({ onClose }) => {
                         onClick={handleSaveScoreToHallOfFame}
                         className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-amber-950 font-black text-base rounded-xl shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2"
                       >
-                        <span>🏆</span> In die Hall of Fame (& lokal)
+                        <span>{evalResult.isPersonalOnly ? '💾' : '🏆'}</span>
+                        <span>{evalResult.isPersonalOnly ? 'In meine Top 10 (& lokal)' : 'In die Hall of Fame (& lokal)'}</span>
                       </button>
                       <button 
                         onClick={handleSaveLocalOnly}

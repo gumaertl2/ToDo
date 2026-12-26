@@ -43,7 +43,7 @@ export const SudokuWinScreen: React.FC<SudokuWinScreenProps> = ({
   if (evaluation.medal === 'gold') icon = '🏆';
   else if (evaluation.medal === 'silver') icon = '🥈';
   else if (evaluation.medal === 'bronze') icon = '🥉';
-  else if (evaluation.rank <= 10 && !hasUsedPause) icon = '🏅';
+  else if (!evaluation.isPersonalOnly && evaluation.rank <= 10 && !hasUsedPause) icon = '🏅';
 
   return (
     <div className="absolute inset-0 z-20 bg-emerald-600/95 backdrop-blur-sm flex flex-col items-center justify-center text-white p-6 text-center animate-in fade-in zoom-in duration-300">
@@ -78,7 +78,8 @@ export const SudokuWinScreen: React.FC<SudokuWinScreenProps> = ({
             onClick={handleSave}
             className="w-full py-4 bg-amber-400 hover:bg-amber-300 text-amber-900 font-black text-lg rounded-xl shadow-lg transition-transform active:scale-95 flex items-center justify-center gap-2"
           >
-            <span>✍️</span> In die Hall of Fame
+            <span>{evaluation.isPersonalOnly ? '💾' : '✍️'}</span>
+            <span>{evaluation.isPersonalOnly ? 'In meine Top 10' : 'In die Hall of Fame'}</span>
           </button>
         )}
 
